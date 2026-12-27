@@ -7,6 +7,8 @@ H3MP2 1.0.1 and Cursed 1.5.0: all start and reach the hub. Hosting with H3MP2 1.
 running game, and a player on another PC joined. Not tried yet: a real session, joining through Holster, H3MP2 1.2.0, mods in `libs` and `mods`,
 and a real headset.
 
+![The mods of one copy of the game, each with a switch](docs/mods.png)
+
 ## What it does
 
 - Finds every copy of the game and keeps them apart: each version, whether it has the mod loader, and its own mods.
@@ -23,6 +25,10 @@ and a real headset.
 - Backs up your saves when it starts and after you play, if they changed, and restores them.
 - Puts the logs into one zip for a mod's author, without the names, addresses and account numbers it can recognise.
 - Changes no mods or saves while the game runs. Sends nothing anywhere.
+
+| Settings of a mod | Multiplayer with H3MP2 |
+|---|---|
+| ![The settings of Cursed, as switches](docs/settings.png) | ![Joining a server by its address](docs/multiplayer.png) |
 
 ## Use
 
