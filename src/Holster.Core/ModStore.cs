@@ -1,0 +1,265 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace Holster;
+
+public enum ModState { On, Off, Broken }
+
+/// <param name="Manifest">Null if the mod's mod.json can't be read.</param>
+/// <param name="Problem">What is wrong, in words for the user.</param>
+public sealed record InstalledMod(string Id, Manifest? Manifest, ModState State, string? Problem);
+
+/// <param name="LooseFiles">Files the loader starts that belong to no mod in the list.</param>
+public sealed record ModList(IReadOnlyList<InstalledMod> Mods, IReadOnlyList<string> LooseFiles);
+
+/// <param name="Blocks">The mod can't be installed like this. Otherwise it is only a warning.</param>
+public sealed record Finding(bool Blocks, string Text);
+
+/// <summary>The mods in one data folder. Every change can be undone.</summary>
+public sealed class ModStore
+{
+    readonly string _root;
+    readonly History _history;
+
+    /// <param name="historyFolder">Where the old files are kept. Each data folder needs its own.</param>
+    public ModStore(DataFolder data, string historyFolder, Func<bool>? gameIsRunning = null)
+    {
+        _root = data.ModData;
+        _history = new History(_root, historyFolder, gameIsRunning ?? GameIsRunning);
+    }
+
+    /// <summary>The usual place for the old files. The end of its name keeps a copy of Venture's folder apart from the real one.</summary>
+    public static string DefaultHistory(DataFolder data)
+    {
+        var place = SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(data.Folder).ToLowerInvariant()));
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Holster", "history",
+            $"{data.Name}-{Convert.ToHexStringLower(place)[..8]}");
+    }
+
+    static bool GameIsRunning()
+    {
+        var found = Process.GetProcessesByName("venture-runtime");
+        foreach (var p in found) p.Dispose();
+        return found.Length > 0;
+    }
+
+    public IReadOnlyList<Change> Changes() => _history.Changes();
+    public Change Undo() => _history.Undo();
+
+    /// <summary>Call this at the start. Gives the name of a change that was cut off and is now taken back, or null.</summary>
+    public string? Recover() => _history.Recover();
+
+    public ModList List()
+    {
+        var mods = Folders("Mods").Where(id => File.Exists(Full(ModFolder.Kept(id, "mod.json"))))
+            .Select(ReadMod).OrderBy(m => m.Manifest?.Title ?? m.Id, StringComparer.CurrentCultureIgnoreCase).ToList();
+        var owned = mods.SelectMany(m => m.Manifest?.Loaded() ?? []).Select(f => ModFolder.Live(f.Folder, f.Name))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var loose = new[] { ModFolder.Early, ModFolder.Late }
+            .SelectMany(folder => Files($"Modloader/{folder}").Where(f => f.EndsWith(".so", StringComparison.OrdinalIgnoreCase))
+                .Select(f => ModFolder.Live(folder, f)))
+            .Where(f => !owned.Contains(f)).ToList();
+        return new ModList(mods, loose);
+    }
+
+    /// <summary>What speaks against installing a mod here.</summary>
+    /// <param name="gameVersion">The version of the game these mods are for, if known.</param>
+    public IReadOnlyList<Finding> Check(ModPackage package, string? gameVersion = null)
+    {
+        var m = package.Manifest;
+        var found = new List<Finding>();
+        var others = List().Mods.Where(o => !Same(o.Id, m.Id)).ToList();
+
+        if (m.PackageId != null && m.PackageId != ModFolder.Package)
+            found.Add(new(true, $"{m.Title} is for another game ({m.PackageId})."));
+        if (m.Modloader != null && !Same(m.Modloader, "Scotland2"))
+            found.Add(new(true, $"{m.Title} needs another mod loader ({m.Modloader})."));
+        if (m.PackageVersion != null && gameVersion != null && m.PackageVersion != gameVersion)
+            found.Add(new(false, $"{m.Title} was made for game version {m.PackageVersion}; this is {gameVersion}. It may not work."));
+
+        foreach (var other in others.Where(o => o.Manifest != null))
+        {
+            foreach (var (folder, name) in m.Loaded().Where(f => other.Manifest!.Loaded().Any(o => o.Folder == f.Folder && Same(o.Name, f.Name))))
+                // Mods may share a library, as long as it is the same one.
+                if (folder != ModFolder.Libs || Bytes(ModFolder.Live(folder, name))?.AsSpan().SequenceEqual(package[name]) == false)
+                    found.Add(new(true, $"{other.Manifest!.Title} already has a different {name}. Remove that mod first."));
+            foreach (var c in m.FileCopies!.Where(c => other.Manifest!.FileCopies!.Any(o => Same(o.Destination, c.Destination))))
+                found.Add(new(true, $"{other.Manifest!.Title} already puts a file at {ModFolder.CopyTarget(c.Destination)}. Remove that mod first."));
+        }
+
+        foreach (var d in m.Dependencies!)
+        {
+            var needs = $"{m.Title} needs {d.Id}{(string.IsNullOrWhiteSpace(d.Version) ? "" : " " + d.Version)}";
+            var have = others.FirstOrDefault(o => Same(o.Id, d.Id));
+            if (have?.Manifest == null) found.Add(new(false, needs + ", which isn't installed."));
+            else if (VersionRange.Contains(d.Version, have.Manifest.Version) == false)
+                found.Add(new(false, $"{needs}; {have.Manifest.Version} is installed."));
+            else if (have.State != ModState.On) found.Add(new(false, needs + ", which isn't on."));
+        }
+
+        if (Installed(m.Id) is { Manifest: { } now } && VersionRange.Compare(m.Version, now.Version) < 0)
+            found.Add(new(false, $"{m.Title} {now.Version} is installed, which is newer than {m.Version}."));
+        return found;
+    }
+
+    /// <summary>The installed mods that need this one.</summary>
+    public IReadOnlyList<InstalledMod> NeededBy(string id) =>
+        List().Mods.Where(m => m.Manifest?.Dependencies!.Any(d => Same(d.Id, id)) == true).ToList();
+
+    /// <summary>Installs or updates a mod. A new one is on; one that was off stays off.</summary>
+    public Change? Install(ModPackage package)
+    {
+        var m = package.Manifest;
+        return _history.Run($"Install {m.Title} {m.Version}", () =>
+        {
+            if (Check(package).FirstOrDefault(f => f.Blocks) is { } no) throw new ModException(no.Text);
+            var old = Installed(m.Id);
+            var on = old?.State != ModState.Off;
+            var files = new Dictionary<string, byte[]?>(StringComparer.OrdinalIgnoreCase);
+
+            // A file the user changed since the last version, such as a settings file, stays theirs.
+            var changed = (old?.Manifest?.FileCopies ?? []).Where(c => IsChanged(m.Id, c)).Select(c => ModFolder.CopyTarget(c.Destination)!)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (old != null) TakeOut(old, files);
+
+            files[ModFolder.Kept(m.Id, "mod.json")] = package.ManifestJson;
+            foreach (var name in m.AllFiles()) files[ModFolder.Kept(m.Id, name)] = package[name];
+            foreach (var (folder, name) in m.Loaded()) Place(files, folder, name, package[name], on);
+            foreach (var c in m.FileCopies!)
+            {
+                var to = ModFolder.CopyTarget(c.Destination)!;
+                if (!changed.Contains(to)) files[to] = package[c.Name];
+            }
+            files[ModFolder.State] = NewState(m.Id, on);
+            return files;
+        });
+    }
+
+    /// <summary>Switches a mod on or off. Switching on a broken mod also puts its missing files back.</summary>
+    public Change? SetOn(string id, bool on)
+    {
+        var title = Installed(id)?.Manifest?.Title ?? id;
+        return _history.Run($"Switch {title} {(on ? "on" : "off")}", () =>
+        {
+            var m = Need(id);
+            var manifest = m.Manifest ?? throw new ModException($"{m.Id} can't be switched: {m.Problem}");
+            var files = new Dictionary<string, byte[]?>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (folder, name) in manifest.Loaded())
+            {
+                var content = Bytes(ModFolder.Kept(m.Id, name)) ?? Bytes(ModFolder.Live(folder, name)) ?? Bytes(ModFolder.Off(folder, name));
+                if (content != null) Place(files, folder, name, content, on);
+                else if (on) throw new ModException($"{manifest.Title} can't be switched on: {name} is gone. Install the mod again.");
+            }
+            files[ModFolder.State] = NewState(m.Id, on);
+            return files;
+        });
+    }
+
+    /// <summary>Removes a mod. Its settings stay.</summary>
+    public Change? Remove(string id)
+    {
+        var title = Installed(id)?.Manifest?.Title ?? id;
+        return _history.Run($"Remove {title}", () =>
+        {
+            var m = Need(id);
+            var files = new Dictionary<string, byte[]?>(StringComparer.OrdinalIgnoreCase);
+            TakeOut(m, files);
+            files[ModFolder.State] = NewState(m.Id, null);
+            return files;
+        });
+    }
+
+    void TakeOut(InstalledMod m, Dictionary<string, byte[]?> files)
+    {
+        var kept = Directory.GetFiles(Full("Mods/" + m.Id), "*", SearchOption.AllDirectories)
+            .Select(f => Path.GetRelativePath(_root, f).Replace('\\', '/')).ToList();
+        foreach (var file in kept) files[file] = null;
+
+        // Without a readable mod.json, the libraries in the mod's own folder tell which files it has in the loader's.
+        var loaded = m.Manifest?.Loaded() ?? kept.Select(f => Path.GetFileName(f)).Where(f => f.EndsWith(".so", StringComparison.OrdinalIgnoreCase))
+            .SelectMany(f => new[] { (Folder: ModFolder.Early, Name: f), (Folder: ModFolder.Late, Name: f) });
+        var others = List().Mods.Where(o => !Same(o.Id, m.Id)).SelectMany(o => o.Manifest?.Loaded() ?? []).ToList();
+        foreach (var (folder, name) in loaded)
+        {
+            if (others.Any(o => o.Folder == folder && Same(o.Name, name))) continue;
+            files[ModFolder.Live(folder, name)] = null;
+            files[ModFolder.Off(folder, name)] = null;
+        }
+        foreach (var c in m.Manifest?.FileCopies ?? [])
+            if (!IsChanged(m.Id, c)) files[ModFolder.CopyTarget(c.Destination)!] = null;
+    }
+
+    static void Place(Dictionary<string, byte[]?> files, string folder, string name, byte[] content, bool on)
+    {
+        // Libraries do nothing by themselves and another mod may use them, so they stay where they are.
+        var live = on || folder == ModFolder.Libs;
+        files[ModFolder.Live(folder, name)] = live ? content : null;
+        files[ModFolder.Off(folder, name)] = live ? null : content;
+    }
+
+    /// <summary>Whether a file the mod brought is different now, so that it is the user's.</summary>
+    bool IsChanged(string id, FileCopy c) =>
+        Bytes(ModFolder.CopyTarget(c.Destination)!) is { } now
+        && Bytes(ModFolder.Kept(id, c.Name)) is { } own && !now.AsSpan().SequenceEqual(own);
+
+    InstalledMod Need(string id) => Installed(id) ?? throw new ModException($"{id} isn't installed.");
+
+    InstalledMod? Installed(string id) => List().Mods.FirstOrDefault(m => Same(m.Id, id));
+
+    InstalledMod ReadMod(string id)
+    {
+        Manifest m;
+        try { m = Manifest.Parse(File.ReadAllBytes(Full(ModFolder.Kept(id, "mod.json")))); }
+        catch (Exception e) when (e is ModException or IOException or UnauthorizedAccessException)
+        {
+            return new InstalledMod(id, null, ModState.Broken, e.Message);
+        }
+        var libraries = m.LibraryFiles!.Select(f => (Folder: ModFolder.Libs, Name: f)).ToList();
+        var own = m.Loaded().Except(libraries).ToList();
+        if (own.Count == 0) own = libraries;
+        var missing = own.Where(f => !File.Exists(Full(ModFolder.Live(f.Folder, f.Name)))).ToList();
+        if (own.Count > 0 && missing.Count == own.Count) return new InstalledMod(id, m, ModState.Off, null);
+
+        missing.AddRange(libraries.Except(own).Where(f => !File.Exists(Full(ModFolder.Live(f.Folder, f.Name)))));
+        if (missing.Count > 0)
+            return new InstalledMod(id, m, ModState.Broken, $"{string.Join(", ", missing.Select(f => f.Name))} is missing. Switch the mod on again to put it back.");
+        var different = own.FirstOrDefault(f => Bytes(ModFolder.Kept(id, f.Name)) is { } kept
+            && !kept.AsSpan().SequenceEqual(Bytes(ModFolder.Live(f.Folder, f.Name))));
+        return different.Name == null ? new InstalledMod(id, m, ModState.On, null)
+            : new InstalledMod(id, m, ModState.Broken, $"The game loads a different build of {different.Name}. Switch the mod on again to put the installed one back.");
+    }
+
+    /// <summary>state.json with one mod changed, or taken out if on is null. H3VR2 Mod Manager keeps this file too.</summary>
+    byte[] NewState(string id, bool? on)
+    {
+        JsonObject state;
+        // A damaged one is started anew. The old one is in the history.
+        try { state = Bytes(ModFolder.State) is { } old ? JsonNode.Parse(old) as JsonObject ?? [] : []; }
+        catch (JsonException) { state = []; }
+        if (state["mods"] is not JsonObject mods) state["mods"] = mods = [];
+        if (on == null) mods.Remove(id);
+        else
+        {
+            if (mods[id] is not JsonObject mod) mods[id] = mod = new JsonObject { ["dependency"] = false };
+            mod["enabled"] = on.Value;
+        }
+        using var to = new MemoryStream();
+        using (var json = new Utf8JsonWriter(to, new JsonWriterOptions { Indented = true })) state.WriteTo(json);
+        return to.ToArray();
+    }
+
+    static bool Same(string a, string b) => a.Equals(b, StringComparison.OrdinalIgnoreCase);
+
+    string Full(string path) => Path.Combine(_root, path.Replace('/', Path.DirectorySeparatorChar));
+
+    byte[]? Bytes(string path) => File.Exists(Full(path)) ? File.ReadAllBytes(Full(path)) : null;
+
+    IEnumerable<string> Folders(string path) =>
+        Directory.Exists(Full(path)) ? Directory.GetDirectories(Full(path)).Select(f => Path.GetFileName(f)) : [];
+
+    IEnumerable<string> Files(string path) =>
+        Directory.Exists(Full(path)) ? Directory.GetFiles(Full(path)).Select(f => Path.GetFileName(f)) : [];
+}

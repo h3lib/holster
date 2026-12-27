@@ -1,0 +1,119 @@
+using System.IO.Compression;
+using System.Text.Json;
+
+namespace Holster;
+
+public enum LoaderState { Missing, Installed, Unknown }
+
+/// <summary>One copy of the game on this PC. Venture keeps a folder for each version.</summary>
+public sealed record GameCopy(string Folder, string Version, LoaderState Loader, IReadOnlyList<DataFolder> Data)
+{
+    public string Name => Path.GetFileName(Folder);
+}
+
+/// <summary>What one account has for one copy of the game: its saves, settings and mods.</summary>
+public sealed record DataFolder(string Folder, string Account)
+{
+    public string Name => Path.GetFileName(Folder);
+    public string ModData => Path.Combine(Folder, "external", "ModData", ModFolder.Package);
+}
+
+/// <param name="OtherData">Data folders that belong to no copy of the game found here, such as those of a deleted version.</param>
+/// <param name="Problems">What couldn't be read, in words for the user.</param>
+public sealed record Found(IReadOnlyList<GameCopy> Games, IReadOnlyList<DataFolder> OtherData, IReadOnlyList<string> Problems);
+
+/// <summary>Finds the game's copies and their data in Venture's folders. Only reads.</summary>
+public static class Venture
+{
+    public static string DefaultRoot =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Venture");
+
+    /// <param name="moreLibraries">Folders the user picked, besides those in Venture's settings.</param>
+    public static Found Find(string root, IEnumerable<string>? moreLibraries = null)
+    {
+        var problems = new List<string>();
+        var data = DataFolders(root, problems);
+        var games = new List<GameCopy>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var library in Libraries(root, problems).Concat(moreLibraries ?? []))
+        {
+            foreach (var entry in Folders(Path.Combine(library, ModFolder.Package), problems))
+            {
+                // Venture can have a second name for a copy, a junction such as 200596 for 200596-29264862279860745.
+                var folder = RealPath(entry);
+                if (!seen.Add(folder)) continue;
+                var apk = Path.Combine(folder, ModFolder.Package + ".apk");
+                if (!File.Exists(apk)) continue;   // a download that isn't finished
+                var name = Path.GetFileName(folder);
+                games.Add(new GameCopy(folder, ReadVersion(folder) ?? name, ReadLoader(apk),
+                    data.Where(d => d.Name.Equals($"{ModFolder.Package}@{name}", StringComparison.OrdinalIgnoreCase)).ToList()));
+            }
+        }
+        return new Found(
+            games.OrderByDescending(g => g.Version, StringComparer.Ordinal).ToList(),
+            data.Except(games.SelectMany(g => g.Data)).ToList(), problems);
+    }
+
+    static IEnumerable<string> Libraries(string root, List<string> problems)
+    {
+        var found = new List<string> { Path.Combine(root, "games") };
+        var settings = Path.Combine(root, "settings.json");
+        if (!File.Exists(settings)) return found;
+        try
+        {
+            using var json = JsonDocument.Parse(File.ReadAllBytes(settings));
+            if (json.RootElement.TryGetProperty("gamesDirectory", out var one) && one.ValueKind == JsonValueKind.String)
+                found.Add(one.GetString()!);
+            if (json.RootElement.TryGetProperty("libraryFolders", out var many) && many.ValueKind == JsonValueKind.Array)
+                found.AddRange(many.EnumerateArray().Where(f => f.ValueKind == JsonValueKind.String).Select(f => f.GetString()!));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+        {
+            problems.Add($"Venture's settings can't be read, so games in other folders may be missing: {e.Message}");
+        }
+        return found.Where(f => f.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase);
+    }
+
+    static List<DataFolder> DataFolders(string root, List<string> problems) =>
+        Folders(Path.Combine(root, "data", "users"), problems)
+            .SelectMany(account => Folders(account, problems).Select(f => new DataFolder(f, Path.GetFileName(account))))
+            .Where(d => d.Name.Equals(ModFolder.Package, StringComparison.OrdinalIgnoreCase)
+                || d.Name.StartsWith(ModFolder.Package + "@", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+    static string[] Folders(string path, List<string> problems)
+    {
+        try { return Directory.Exists(path) ? Directory.GetDirectories(path) : []; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            problems.Add($"{path} can't be read: {e.Message}");
+            return [];
+        }
+    }
+
+    static string RealPath(string folder)
+    {
+        try { return new DirectoryInfo(folder).ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? Path.GetFullPath(folder); }
+        catch (IOException) { return folder; }
+    }
+
+    static string? ReadVersion(string folder)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder, "plan.json")));
+            return json.RootElement.TryGetProperty("version", out var v) ? v.GetString() : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { return null; }
+    }
+
+    static LoaderState ReadLoader(string apk)
+    {
+        try
+        {
+            using var zip = ZipFile.OpenRead(apk);
+            return zip.GetEntry("lib/arm64-v8a/libh3mp2loader.so") != null ? LoaderState.Installed : LoaderState.Missing;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { return LoaderState.Unknown; }
+    }
+}

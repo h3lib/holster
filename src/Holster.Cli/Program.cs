@@ -1,0 +1,115 @@
+using Holster;
+
+// The core without a window: for trying it out and for scripts.
+const string usage = """
+    holster list                      every copy of the game and its mods
+    holster install <file.qmod>       install or update a mod
+    holster on|off|remove <mod id>
+    holster undo                      take back the last change
+    holster history
+
+    --data <name>   which data folder, as "holster list" shows it; needed if there is more than one
+    --venture <folder>   Venture's data, if it isn't in the usual place
+    """;
+
+var words = new List<string>();
+string? dataName = null;
+var root = Venture.DefaultRoot;
+for (var i = 0; i < args.Length; i++)
+{
+    if (args[i] is "--data" or "--venture")
+    {
+        if (i + 1 == args.Length) return Fail($"{args[i]} needs a value.");
+        if (args[i] == "--data") dataName = args[++i]; else root = args[++i];
+    }
+    else words.Add(args[i]);
+}
+
+try
+{
+    var found = Venture.Find(root);
+    switch (words)
+    {
+        case ["list"]:
+            List(found);
+            return 0;
+        case ["install", var file]:
+            var package = ModPackage.Read(file);
+            var (store, game) = Open(found);
+            var findings = store.Check(package, game?.Version);
+            foreach (var f in findings) Console.WriteLine((f.Blocks ? "Can't install: " : "Note: ") + f.Text);
+            return findings.Any(f => f.Blocks) ? 1 : Done(store.Install(package));
+        case ["on" or "off", var id]:
+            return Done(Open(found).Store.SetOn(id, words[0] == "on"));
+        case ["remove", var id]:
+            var from = Open(found).Store;
+            foreach (var m in from.NeededBy(id)) Console.WriteLine($"Note: {m.Manifest!.Title} needs this mod.");
+            return Done(from.Remove(id));
+        case ["undo"]:
+            Console.WriteLine($"Undone: {Open(found).Store.Undo().What}");
+            return 0;
+        case ["history"]:
+            foreach (var c in Open(found).Store.Changes())
+                Console.WriteLine($"{c.Time:yyyy-MM-dd HH:mm}  {c.What}{(c.State == ChangeState.Done ? "" : $" ({c.State.ToString().ToLowerInvariant()})")}");
+            return 0;
+        default:
+            Console.WriteLine(usage);
+            return words.Count == 0 ? 0 : 2;
+    }
+}
+catch (ModException e) { return Fail(e.Message); }
+
+(ModStore Store, GameCopy? Game) Open(Found found)
+{
+    var all = found.Games.SelectMany(g => g.Data).Concat(found.OtherData).ToList();
+    var fits = dataName == null ? all : all.Where(d => d.Name == dataName || $"{d.Account}/{d.Name}" == dataName).ToList();
+    if (fits.Count == 0) throw new ModException(dataName == null ? "No data of H3VR2 was found. Start the game once." : $"There is no data folder {dataName}.");
+    if (fits.Count > 1) throw new ModException("Which one? Add --data with one of: " + string.Join(", ", fits.Select(d => $"{d.Account}/{d.Name}")));
+    var store = new ModStore(fits[0], ModStore.DefaultHistory(fits[0]));
+    if (store.Recover() is { } cutOff) Console.WriteLine($"\"{cutOff}\" was cut off last time and has been taken back.");
+    return (store, found.Games.FirstOrDefault(g => g.Data.Contains(fits[0])));
+}
+
+static void List(Found found)
+{
+    foreach (var p in found.Problems) Console.WriteLine("Note: " + p);
+    if (found.Games.Count == 0) Console.WriteLine("H3VR2 wasn't found.");
+    foreach (var g in found.Games)
+    {
+        Console.WriteLine($"H3VR2 {g.Version}   {g.Folder}");
+        Console.WriteLine(g.Loader switch
+        {
+            LoaderState.Installed => "  mod loader: installed",
+            LoaderState.Missing => "  mod loader: not installed, so no mods load",
+            _ => "  mod loader: can't tell, the game's file can't be read",
+        });
+        if (g.Data.Count == 0) Console.WriteLine("  no data folder yet");
+        foreach (var d in g.Data) Mods(d);
+        Console.WriteLine();
+    }
+    if (found.OtherData.Count == 0) return;
+    Console.WriteLine("Data that belongs to none of these copies");
+    foreach (var d in found.OtherData) Mods(d);
+}
+
+static void Mods(DataFolder d)
+{
+    Console.WriteLine($"  {d.Account}/{d.Name}");
+    var list = new ModStore(d, ModStore.DefaultHistory(d)).List();
+    if (list.Mods.Count == 0) Console.WriteLine("    no mods");
+    foreach (var m in list.Mods)
+        Console.WriteLine($"    {m.State.ToString().ToLowerInvariant(),-7}{m.Manifest?.Title ?? m.Id} {m.Manifest?.Version}{(m.Problem == null ? "" : $"\n           {m.Problem}")}");
+    foreach (var f in list.LooseFiles) Console.WriteLine($"    loaded, but belongs to no mod: {f}");
+}
+
+static int Done(Change? change)
+{
+    Console.WriteLine(change == null ? "Nothing to change." : $"Done: {change.What}");
+    return 0;
+}
+
+static int Fail(string message)
+{
+    Console.Error.WriteLine(message);
+    return 1;
+}
