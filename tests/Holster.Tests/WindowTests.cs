@@ -90,6 +90,38 @@ public sealed class WindowTests : IDisposable
     }
 
     [Fact]
+    public Task Puts_the_loader_in_and_takes_it_out()
+    {
+        var game = _pc.AddGame("200609-29392968997050072", "20261221A", loader: false);
+        _pc.AddData("com.rustltd.h3vr2@200609-29392968997050072");
+        var apk = Path.Combine(game, "com.rustltd.h3vr2.apk");
+        var before = File.ReadAllBytes(apk);
+        return Run(async (window, model) =>
+        {
+            model.Selected = model.Places[0];
+            Shot(window, "no-loader-data");
+            Click(window, Find<Button>(window, "Add the mod loader"));
+            await Until(() => model.Toast != null);
+            Assert.Null(model.Notice);
+            Assert.Equal("20261221A", model.Selected!.Name);
+            Assert.Equal(LoaderState.Installed, model.Selected.Game!.Loader);
+            Assert.Equal("No mods yet", model.Title);
+            Assert.False(model.WantsLoader);
+            Shot(window, "loader-in");
+
+            model.Tab = 4;
+            Shot(window, "loader-help");
+            Click(window, Find<Button>(window, "Take out the mod loader"));
+            await Until(() => model.Question != null);
+            Shot(window, "loader-out");
+            Click(window, Find<Button>(window, "Take it out"));
+            await Until(() => model.Selected!.Game!.Loader == LoaderState.Missing);
+            Assert.Equal(before, File.ReadAllBytes(apk));
+            Assert.Equal("20261221A", model.Selected!.Name);
+        });
+    }
+
+    [Fact]
     public Task The_switch_switches_and_undo_takes_it_back()
     {
         _pc.Store.Install(_pc.Mod("tunr"));

@@ -2,4 +2,8 @@
   <PropertyGroup>
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- The mod loader, built from loader\loader.c. -->
+    <EmbeddedResource Include="Loader\libmain.so" LogicalName="libmain.so" />
+  </ItemGroup>
 </Project>

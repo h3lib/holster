@@ -39,6 +39,8 @@ sealed class MainModel : Observable
         UndoLast = new Command(() => _ = Undo());
         Back = new Command(() => { Page?.Settle(); Page = null; Show(); });
         SaveProfile = new Command(() => _ = KeepProfile(ProfileName));
+        AddLoader = new Command(PutLoaderIn);
+        RemoveLoader = new Command(TakeLoaderOut);
         BackUp = new Command(() => _ = Do(() => Saves(Selected!.Data!).Make(automatic: false) == null ? "Nothing to back up since the last one" : "Save backed up", undo: false));
     }
 
@@ -50,6 +52,8 @@ sealed class MainModel : Observable
     public Command Back { get; }
     public Command SaveProfile { get; }
     public Command BackUp { get; }
+    public Command AddLoader { get; }
+    public Command RemoveLoader { get; }
     public ObservableCollection<ProfileModel> Profiles { get; } = [];
     public ObservableCollection<BackupModel> Backups { get; } = [];
     public ObservableCollection<ChangeModel> Changes { get; } = [];
@@ -118,6 +122,12 @@ sealed class MainModel : Observable
     public bool HasBackups => Backups.Count > 0;
     public bool HasChanges => Changes.Count > 0;
     public bool HasData => Selected?.Data != null;
+    /// <summary>The first thing to do on this copy, so its button is the light one.</summary>
+    public bool WantsLoader => Page == null && (!HasData || Tab == 0) && Selected?.Game?.Loader is LoaderState.Missing or LoaderState.Outdated;
+    public bool AddIsFirst => !WantsLoader;
+    public string LoaderText => Selected?.Game?.Loader == LoaderState.Outdated ? "Update the mod loader" : "Add the mod loader";
+    public bool HasOurLoader => Selected?.Game?.Loader is LoaderState.Installed or LoaderState.Outdated;
+    public bool CanChangeLoader => Selected?.Game != null && !GameRuns && !Busy;
     public bool CanChange => HasData && !GameRuns && !Busy;
     public bool CanUndo => Page != null ? Page.Undoes != null : CanChange && _undoes != null;
     public string UndoTip => (Page != null ? Page.Undoes : _undoes) is { } u ? $"Undo: {u}" : "There is nothing to undo";
@@ -125,6 +135,7 @@ sealed class MainModel : Observable
     void RaiseCan()
     {
         Raise(nameof(CanChange));
+        Raise(nameof(CanChangeLoader));
         Raise(nameof(CanUndo));
     }
 
@@ -136,7 +147,9 @@ sealed class MainModel : Observable
         {
             await Try(() =>
             {
-                var cutOff = Everywhere(Find()).Where(p => p.Data != null)
+                var found = Find();
+                foreach (var g in found.Games) GameFile.Recover(g.Folder);
+                var cutOff = Everywhere(found).Where(p => p.Data != null)
                     .SelectMany(p => new[] { Store(p.Data!).Recover(), Saves(p.Data!).Recover() }).OfType<string>().ToList();
                 return cutOff.Count == 0 ? null : $"“{string.Join("”, “", cutOff)}” was cut off last time, so it has been taken back.";
             }, problem: true);
@@ -183,8 +196,16 @@ sealed class MainModel : Observable
             if (load != _load) return;   // a newer one is on its way
             _contents = contents;
             var accounts = Everywhere(found).Select(p => p.Data?.Account).OfType<string>().Distinct().Count();
+            var was = _selected;
             Sync(Places, Everywhere(found).Select(p => new PlaceModel(p.Game, p.Data, accounts > 1)).ToList(), p => p.Key, (_, _) => { });
             foreach (var p in Places) p.Note = NoteFor(p);
+            // The same copy is a new line once its loader or data is different.
+            if (was != null && !Places.Contains(was) && Places.FirstOrDefault(p => was.Game != null ? p.Game?.Folder == was.Game.Folder && (was.Data == null || p.Data?.Folder == was.Data.Folder)
+                    : p.Data?.Folder == was.Data!.Folder) is { } same)
+            {
+                _selected = same;
+                Raise(nameof(Selected));
+            }
             foreach (var p in found.Problems) Notice ??= p;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ModException)
@@ -196,7 +217,7 @@ sealed class MainModel : Observable
         if (_selected == null || !Places.Contains(_selected))
         {
             // The one that is played with mods, if there is one.
-            _selected = Places.FirstOrDefault(p => p is { Game.Loader: LoaderState.Installed, Data: not null }) ?? Places.FirstOrDefault();
+            _selected = Places.FirstOrDefault(p => p is { Game.LoadsMods: true, Data: not null }) ?? Places.FirstOrDefault();
             Raise(nameof(Selected));
         }
         Show();
@@ -257,6 +278,19 @@ sealed class MainModel : Observable
         var users = await Users(store, mod);
         if (users.Count > 0 && !await Ask($"Remove {mod.Title}?", [Needed(users, mod)], "Remove")) return;
         await Do(() => store.Remove(mod.Id) == null ? null : $"Removed {mod.Title}. Its settings are kept");
+    }
+
+    async void PutLoaderIn()
+    {
+        if (Selected?.Game is not { } game || !CanChangeLoader) return;
+        await Do(() => { GameFile.AddLoader(game.Folder, _setup.GameRuns); return $"The mod loader is in H3VR2 {game.Version}"; }, undo: false);
+    }
+
+    async void TakeLoaderOut()
+    {
+        if (Selected?.Game is not { } game || !CanChangeLoader) return;
+        if (!await Ask("Take out the mod loader?", [$"H3VR2 {game.Version} starts without mods then. Its file is again exactly the one Venture downloaded.", "Your mods, settings and saves stay."], "Take it out")) return;
+        await Do(() => { GameFile.RemoveLoader(game.Folder, _setup.GameRuns); return $"H3VR2 {game.Version} is the original again"; }, undo: false);
     }
 
     async void Open(ModModel mod)
@@ -437,6 +471,7 @@ sealed class MainModel : Observable
             };
         if (GameRuns && HasTabs && Tab is (1 or 2)) Subtitle = "H3VR2 is running. Close it to change this.";
         foreach (var name in new[] { nameof(NothingFound), nameof(HasData), nameof(UndoTip), nameof(HasMods), nameof(HasLoose), nameof(HasStray), nameof(HasTabs), nameof(OnPage),
+            nameof(WantsLoader), nameof(AddIsFirst), nameof(LoaderText), nameof(HasOurLoader),
             nameof(OnMods), nameof(OnProfiles), nameof(OnSaves), nameof(OnHistory), nameof(OnHelp), nameof(ShowsUndo), nameof(HasProfiles), nameof(HasBackups), nameof(HasChanges) }) Raise(name);
         RaiseCan();
     }
@@ -445,9 +480,10 @@ sealed class MainModel : Observable
     {
         var where = p.Game == null ? "This folder belongs to none of the copies of the game found on this PC." : $"H3VR2 {p.Game.Version}, with the mod loader.";
         if (p.Game?.Loader == LoaderState.Missing)
-            return ("No mod loader", $"H3VR2 {p.Game.Version} starts without mods until it has one. Holster can’t put it in yet.");
+            return ("No mod loader", $"H3VR2 {p.Game.Version} starts without mods until it has one. Holster adds it to this copy’s file, and can take it out again without a trace.{(GameRuns ? " Close the game first." : "")}");
         if (p.Data == null) return ("Start the game once", $"Venture makes the mod folder of H3VR2 {p.Game!.Version} then.");
         if (p.Game?.Loader == LoaderState.Unknown) where = $"H3VR2 {p.Game.Version}. Its file can’t be read, so there may be no mod loader.";
+        if (p.Game?.Loader == LoaderState.Outdated) where = $"H3VR2 {p.Game.Version}. Holster has a newer mod loader for it.";
         if (GameRuns) where = "H3VR2 is running. Close it to change mods.";
 
         var broken = mods.Where(m => m.State == ModState.Broken).ToList();

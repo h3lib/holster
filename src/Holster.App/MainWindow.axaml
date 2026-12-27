@@ -57,7 +57,7 @@
               </StackPanel>
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top" IsVisible="{Binding HasData}">
                 <Button Content="Undo" Command="{Binding UndoLast}" IsVisible="{Binding ShowsUndo}" IsEnabled="{Binding CanUndo}" ToolTip.Tip="{Binding UndoTip}" ToolTip.ShowOnDisabled="True" />
-                <Button Classes="primary" Content="Add mod" Click="OnAdd" IsEnabled="{Binding CanChange}" IsVisible="{Binding OnMods}" />
+                <Button Classes.primary="{Binding AddIsFirst}" Content="Add mod" Click="OnAdd" IsEnabled="{Binding CanChange}" IsVisible="{Binding OnMods}" />
                 <Button Classes="primary" Content="Back up now" Command="{Binding BackUp}" IsEnabled="{Binding CanChange}" IsVisible="{Binding OnSaves}" />
               </StackPanel>
             </Grid>
@@ -70,6 +70,7 @@
               </Grid>
             </Border>
 
+            <Button Margin="0,24,0,0" HorizontalAlignment="Left" Classes="primary" Content="{Binding LoaderText}" Command="{Binding AddLoader}" IsVisible="{Binding WantsLoader}" IsEnabled="{Binding CanChangeLoader}" />
             <Button Margin="0,24,0,0" HorizontalAlignment="Left" Classes="primary" Content="Pick the folder" Click="OnPickFolder" IsVisible="{Binding NothingFound}" />
 
             <ui:ModPageView DataContext="{Binding Page}" IsVisible="{Binding $parent[Window].((ui:MainModel)DataContext).OnPage}" />

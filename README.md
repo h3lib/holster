@@ -2,11 +2,12 @@
 
 An open source mod manager for H3VR2 on PC, played through Venture. MIT licence. Not affiliated with the game's developers or Venture.
 
-**It can't put the mod loader into the game yet.** A copy of the game that already has one is needed.
+**The mod loader hasn't run in the game yet.** Putting it in and taking it out are tested on copies of the game's file.
 
 ## What it does
 
 - Finds every copy of the game and keeps them apart: each version, whether it has the mod loader, and its own mods.
+- Puts its own small mod loader into a copy of the game, and takes it out again: the file is then exactly the one Venture downloaded.
 - Installs and updates `.qmod` files, and switches mods on and off or removes them. Settings files stay.
 - Undoes any of the last 20 changes, one after the other. A change that a power cut or a file in use interrupts is taken back whole.
 - Refuses mods for other games, mods that overwrite another mod's files, and files that aren't arm64 libraries. Warns about another
@@ -39,6 +40,17 @@ dotnet run --project src/Holster.Cli -- undo --data com.rustltd.h3vr2@200596-292
 `--data` is needed only if there is more than one data folder. The tests run with `dotnet test`, on made-up game folders. They also
 click through the real window without a screen; with `HOLSTER_SHOTS` set to a folder, they put pictures of it there.
 
+## The mod loader
+
+[`loader/loader.c`](loader/loader.c) is written for Holster and has the same licence. It loads mods made for Scotland2 that need nothing from
+Scotland2 itself, as all the known ones for H3VR2 are: `setup()` before the game starts, `load()` and `late_load()` just before its first
+script. What it did is in `external-data\files\holster\holster-loader.log` in the game's data; the last line names the mod if one crashes.
+
+In the `.apk` it is `libmain.so`, and the game's own is beside it as `libmain_original.so`. The signature no longer fits the file, which Venture
+0.2.5 accepts; a real headset wouldn't. A copy with the loader of H3VR2 Mod Manager is left as it is, as its mods load already.
+
+`loader\build.ps1 -Ndk <folder>` builds it, needed only after changing it: the built file is in the repository.
+
 ## Settings for mod authors
 
 Any `key=value` line in `<mod id>.cfg` gets a control, and a comment after it helps:
@@ -56,6 +68,7 @@ Any `key=value` line in `<mod id>.cfg` gets a control, and a comment after it he
 | Path | What |
 |---|---|
 | `src/Holster.Core/Venture.cs` | finds the game's copies and their data; only reads |
+| `src/Holster.Core/GameFile.cs`, `loader/` | the mod loader, and how it gets into the game's file |
 | `src/Holster.Core/ModPackage.cs`, `Manifest.cs` | read and check a `.qmod` |
 | `src/Holster.Core/ModStore.cs` | the mods in one data folder: list, check, install, switch, remove |
 | `src/Holster.Core/History.cs` | changes files all or nothing, and undoes it |
@@ -68,8 +81,8 @@ Any `key=value` line in `<mod id>.cfg` gets a control, and a comment after it he
 
 What is known about the folders, seen with Venture 0.2.5 and the H3MP2 loader 0.3.0:
 
-- `<library>\com.rustltd.h3vr2\<version code>-<build id>` is a copy of the game; `plan.json` has its version. The loader is
-  `lib/arm64-v8a/libh3mp2loader.so` in the `.apk`.
+- `<library>\com.rustltd.h3vr2\<version code>-<build id>` is a copy of the game; `plan.json` has its version, and the size of the
+  `.apk`: with another size Venture takes it for a download that isn't finished. H3VR2 Mod Manager's loader is `lib/arm64-v8a/libh3mp2loader.so`.
 - `<Venture>\data\users\<account>\com.rustltd.h3vr2@<the copy's folder name>` is its data. One without `@` belongs to no copy we can name.
 - In its `external\ModData\com.rustltd.h3vr2`, `Mods\<id>` has the installed files and `Modloader\early_mods`, `mods` and `libs` what the
   loader reads. A mod is on if its files are there. Files of a mod that is off are in `Modloader\off`, as the MODR vendo app does it.

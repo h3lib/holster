@@ -5,6 +5,7 @@ const string usage = """
     holster list                      every copy of the game and its mods
     holster install <file.qmod>       install or update a mod
     holster on|off|remove <mod id>
+    holster loader add|remove <copy>  put the mod loader into a copy of the game, or take it out
     holster undo                      take back the last change
     holster history
 
@@ -45,6 +46,12 @@ try
             var from = Open(found).Store;
             foreach (var m in from.NeededBy(id)) Console.WriteLine($"Note: {m.Manifest!.Title} needs this mod.");
             return Done(from.Remove(id));
+        case ["loader", "add" or "remove", var copy]:
+            var place = found.Games.FirstOrDefault(g => g.Name == copy || g.Version == copy)
+                ?? throw new ModException($"There is no copy {copy}. There are: {string.Join(", ", found.Games.Select(g => g.Name))}");
+            if (words[1] == "add") GameFile.AddLoader(place.Folder); else GameFile.RemoveLoader(place.Folder);
+            Console.WriteLine(words[1] == "add" ? "The mod loader is in." : "The game's file is the original again.");
+            return 0;
         case ["undo"]:
             Console.WriteLine($"Undone: {Open(found).Store.Undo().What}");
             return 0;
@@ -80,6 +87,8 @@ static void List(Found found)
         Console.WriteLine(g.Loader switch
         {
             LoaderState.Installed => "  mod loader: installed",
+            LoaderState.Outdated => "  mod loader: installed, but Holster has a newer one",
+            LoaderState.Other => "  mod loader: that of H3VR2 Mod Manager",
             LoaderState.Missing => "  mod loader: not installed, so no mods load",
             _ => "  mod loader: can't tell, the game's file can't be read",
         });

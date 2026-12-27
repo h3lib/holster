@@ -18,7 +18,7 @@ public sealed class FindTests : IDisposable
 
         Assert.Empty(found.Problems);
         Assert.Equal(["20261221A", "20261210B"], found.Games.Select(g => g.Version));
-        Assert.Equal([LoaderState.Missing, LoaderState.Installed], found.Games.Select(g => g.Loader));
+        Assert.Equal([LoaderState.Missing, LoaderState.Other], found.Games.Select(g => g.Loader));
         Assert.Empty(found.Games[0].Data);
         Assert.Equal(_pc.Data.Folder, Assert.Single(found.Games[1].Data).Folder);
         Assert.Equal("com.rustltd.h3vr2", Assert.Single(found.OtherData).Name);

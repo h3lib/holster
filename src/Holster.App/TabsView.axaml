@@ -93,6 +93,15 @@
             <Button Grid.Column="1" VerticalAlignment="Center" Content="Open folder" Click="OnModFolder" AutomationProperties.Name="Open the folder of mods and settings" />
           </Grid>
         </Border>
+        <Border Classes="line" IsVisible="{Binding HasOurLoader}">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+              <TextBlock Classes="name" Text="Mod loader" />
+              <TextBlock Classes="dim small" Text="Without it this copy of the game is exactly as Venture downloaded it, and starts without mods." />
+            </StackPanel>
+            <Button Grid.Column="1" VerticalAlignment="Center" Content="Take out" Command="{Binding RemoveLoader}" IsEnabled="{Binding CanChangeLoader}" AutomationProperties.Name="Take out the mod loader" />
+          </Grid>
+        </Border>
         <Border Classes="line">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">

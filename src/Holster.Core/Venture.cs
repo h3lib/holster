@@ -1,14 +1,15 @@
-using System.IO.Compression;
 using System.Text.Json;
 
 namespace Holster;
 
-public enum LoaderState { Missing, Installed, Unknown }
+/// <summary>Installed is Holster's own; Other is that of H3VR2 Mod Manager, which works as well.</summary>
+public enum LoaderState { Missing, Installed, Outdated, Other, Unknown }
 
 /// <summary>One copy of the game on this PC. Venture keeps a folder for each version.</summary>
 public sealed record GameCopy(string Folder, string Version, LoaderState Loader, IReadOnlyList<DataFolder> Data)
 {
     public string Name => Path.GetFileName(Folder);
+    public bool LoadsMods => Loader is LoaderState.Installed or LoaderState.Outdated or LoaderState.Other;
 }
 
 /// <summary>What one account has for one copy of the game: its saves, settings and mods.</summary>
@@ -45,7 +46,7 @@ public static class Venture
                 var apk = Path.Combine(folder, ModFolder.Package + ".apk");
                 if (!File.Exists(apk)) continue;   // a download that isn't finished
                 var name = Path.GetFileName(folder);
-                games.Add(new GameCopy(folder, ReadVersion(folder) ?? name, ReadLoader(apk),
+                games.Add(new GameCopy(folder, ReadVersion(folder) ?? name, GameFile.Read(folder),
                     data.Where(d => d.Name.Equals($"{ModFolder.Package}@{name}", StringComparison.OrdinalIgnoreCase)).ToList()));
             }
         }
@@ -114,15 +115,5 @@ public static class Venture
             return json.RootElement.TryGetProperty("version", out var v) ? v.GetString() : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { return null; }
-    }
-
-    static LoaderState ReadLoader(string apk)
-    {
-        try
-        {
-            using var zip = ZipFile.OpenRead(apk);
-            return zip.GetEntry("lib/arm64-v8a/libh3mp2loader.so") != null ? LoaderState.Installed : LoaderState.Missing;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { return LoaderState.Unknown; }
     }
 }

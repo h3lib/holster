@@ -28,12 +28,23 @@ sealed class FakePc : IDisposable
     public string AddGame(string name, string version, bool loader)
     {
         var dir = Directory.CreateDirectory(Path.Combine(Library, "com.rustltd.h3vr2", name)).FullName;
-        File.WriteAllText(Path.Combine(dir, "plan.json"), JsonSerializer.Serialize(new { version }));
+        File.WriteAllText(Path.Combine(dir, "plan.json"), "{}");
         using (var apk = ZipFile.Open(Path.Combine(dir, "com.rustltd.h3vr2.apk"), ZipArchiveMode.Create))
         {
-            apk.CreateEntry("lib/arm64-v8a/libmain.so");
+            using (var main = apk.CreateEntry("lib/arm64-v8a/libmain.so").Open()) main.Write(So("the game's own " + version));
+            apk.CreateEntry("AndroidManifest.xml");
             if (loader) apk.CreateEntry("lib/arm64-v8a/libh3mp2loader.so");
         }
+        // As Venture writes it, with another file and an odd one in between.
+        File.WriteAllText(Path.Combine(dir, "plan.json"), $$"""
+            {
+              "files": [
+                { "name": "com.rustltd.h3vr2.apk", "iap_item": { "name": "x", "size": 1 }, "size": {{new FileInfo(Path.Combine(dir, "com.rustltd.h3vr2.apk")).Length}} },
+                { "size": 2783160088, "name": "footlong.base.hdog" }
+              ],
+              "version": "{{version}}"
+            }
+            """);
         Directory.CreateDirectory(Root);
         File.WriteAllText(Path.Combine(Root, "settings.json"), JsonSerializer.Serialize(new { libraryFolders = new[] { Library } }));
         return dir;

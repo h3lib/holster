@@ -14,6 +14,7 @@ public static partial class LogFile
     {
         var secrets = Secrets(data);
         var files = Newest(Path.Combine(data.Folder, "external-data", "files", "h3mp2"), "*.log", 2)
+            .Concat(Newest(Path.Combine(data.Folder, "external-data", "files", "holster"), "*.log", 1))
             .Concat(Newest(Path.Combine(data.Folder, "external-data", "files", "Logs"), "*.txt", 3))
             .Concat(Newest(Path.Combine(data.Folder, "external-data", "files"), "tombstone_??", 3))
             .Concat(Newest(Path.Combine(ventureRoot, "logs"), "runtime-" + ModFolder.Package + "*.log", 4)).ToList();
