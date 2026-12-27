@@ -11,7 +11,12 @@ An open source mod manager for H3VR2 on PC, played through Venture. MIT licence.
 - Undoes any of the last 20 changes, one after the other. A change that a power cut or a file in use interrupts is taken back whole.
 - Refuses mods for other games, mods that overwrite another mod's files, and files that aren't arm64 libraries. Warns about another
   game version and missing dependencies.
-- Changes nothing while the game runs. Sends nothing anywhere.
+- Changes the settings of every mod that has a `.cfg` file, also while the game runs. Only the value is replaced.
+- Goes back to earlier versions: the last 6 builds of each mod are kept.
+- Profiles keep which mods are on and all their settings.
+- Backs up your saves when it starts and after you play, if they changed, and restores them.
+- Puts the logs into one zip for a mod's author, without the names, addresses and account numbers it can recognise.
+- Changes no mods or saves while the game runs. Sends nothing anywhere.
 
 ## Use
 
@@ -34,6 +39,18 @@ dotnet run --project src/Holster.Cli -- undo --data com.rustltd.h3vr2@200596-292
 `--data` is needed only if there is more than one data folder. The tests run with `dotnet test`, on made-up game folders. They also
 click through the real window without a screen; with `HOLSTER_SHOTS` set to a folder, they put pictures of it there.
 
+## Settings for mod authors
+
+Any `key=value` line in `<mod id>.cfg` gets a control, and a comment after it helps:
+
+| Line | Control |
+|---|---|
+| `any_clip=1`, `on`, `true`, `yes` | a switch |
+| `recoil=100   # percent (0-300)` | a slider |
+| `rpm=0   # 0 = no limit, else (120-1200)` | a number, 0 or in the range |
+| `snap=2   # 2 = all, 1 = some, 0 = none` | a choice |
+| `name=Tom` | a text box |
+
 ## Where things are
 
 | Path | What |
@@ -42,8 +59,11 @@ click through the real window without a screen; with `HOLSTER_SHOTS` set to a fo
 | `src/Holster.Core/ModPackage.cs`, `Manifest.cs` | read and check a `.qmod` |
 | `src/Holster.Core/ModStore.cs` | the mods in one data folder: list, check, install, switch, remove |
 | `src/Holster.Core/History.cs` | changes files all or nothing, and undoes it |
-| `src/Holster.App/MainModel.cs` | what the window shows and does |
-| `src/Holster.App/MainWindow.axaml`, `Style.axaml` | how it looks (Avalonia) |
+| `src/Holster.Core/SettingsFile.cs`, `Setting.cs` | read and write `.cfg` files, and work out what each line can be set to |
+| `src/Holster.Core/KnownSettings.cs` | better words for the settings of H3MP2 and Cursed; the place to add another mod |
+| `src/Holster.Core/Versions.cs`, `Profiles.cs`, `SaveBackups.cs`, `LogFile.cs` | what their names say |
+| `src/Holster.App/MainModel.cs`, `ModPage.cs` | what the window shows and does |
+| `src/Holster.App/*.axaml` | how it looks (Avalonia); the controls are in `Style.axaml` |
 | `src/Holster.Cli` | the command line |
 
 What is known about the folders, seen with Venture 0.2.5 and the H3MP2 loader 0.3.0:

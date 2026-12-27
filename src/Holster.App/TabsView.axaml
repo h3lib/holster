@@ -1,0 +1,108 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="using:Holster.Ui"
+             x:Class="Holster.Ui.TabsView" x:DataType="ui:MainModel">
+  <!-- Every tab but the first -->
+  <Panel>
+    <StackPanel IsVisible="{Binding OnProfiles}">
+      <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,24,0,0" IsEnabled="{Binding !HasQuestion}">
+        <TextBox Name="NameBox" Width="280" MaxLength="60" PlaceholderText="Name, such as Raids with friends" Text="{Binding ProfileName}" AutomationProperties.Name="Name of the new profile" />
+        <Button Classes="primary" Content="Save as profile" Command="{Binding SaveProfile}" />
+      </StackPanel>
+      <Border Classes="card" Margin="0,16,0,0" Padding="24,0" ClipToBounds="True" IsVisible="{Binding HasProfiles}">
+        <ItemsControl ItemsSource="{Binding Profiles}" Margin="0,0,0,-2">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="ui:ProfileModel">
+              <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="0,12">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                    <TextBlock Classes="name" Text="{Binding Name}" />
+                    <TextBlock Classes="dim small" Text="{Binding Note}" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <Button Classes="quiet" Content="Delete" Command="{Binding Delete}" AutomationProperties.Name="{Binding DeleteName}" />
+                    <Button Content="Update" Command="{Binding Save}" IsVisible="{Binding CanSave}" AutomationProperties.Name="{Binding SaveName}" ToolTip.Tip="Keep the settings as they are now" />
+                    <Button Content="Use" Command="{Binding Use}" IsVisible="{Binding CanUse}" AutomationProperties.Name="{Binding UseName}"
+                            IsEnabled="{Binding $parent[Window].((ui:MainModel)DataContext).CanChange}" />
+                  </StackPanel>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Border>
+    </StackPanel>
+
+    <Border Classes="card" Margin="0,24,0,0" Padding="24,0" ClipToBounds="True" IsVisible="{Binding OnSaves}">
+      <Panel>
+        <TextBlock Classes="dim" Margin="0,18" Text="There is no save of this copy of the game yet, or it couldn’t be backed up." IsVisible="{Binding !HasBackups}" />
+        <ItemsControl ItemsSource="{Binding Backups}" Margin="0,0,0,-2" IsVisible="{Binding HasBackups}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="ui:BackupModel">
+              <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="0,12">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Classes="name" Text="{Binding Time}" />
+                    <TextBlock Classes="dim small" Text="{Binding Note}" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <Button Classes="quiet" Content="Delete" Command="{Binding Delete}" AutomationProperties.Name="{Binding DeleteName}" />
+                    <Button Content="Restore" Command="{Binding Restore}" AutomationProperties.Name="{Binding RestoreName}"
+                            IsEnabled="{Binding $parent[Window].((ui:MainModel)DataContext).CanChange}" />
+                  </StackPanel>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Panel>
+    </Border>
+
+    <Border Margin="0,24,0,0" IsVisible="{Binding OnHistory}">
+      <Border Classes="card" Padding="24,0" ClipToBounds="True" IsVisible="{Binding HasChanges}">
+        <ItemsControl ItemsSource="{Binding Changes}" Margin="0,0,0,-2">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="ui:ChangeModel">
+              <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="0,12">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Classes="name" Classes.undone="{Binding Undone}" Text="{Binding What}" />
+                  <TextBlock Grid.Column="1" Classes="dim small" VerticalAlignment="Center" Margin="24,0,0,0" Text="{Binding Note}" />
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Border>
+    </Border>
+
+    <Border Classes="card" Margin="0,24,0,0" Padding="24,0" ClipToBounds="True" IsVisible="{Binding OnHelp}">
+      <StackPanel Margin="0,0,0,-2">
+        <Border Classes="line">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+              <TextBlock Classes="name" Text="Logs for a mod’s author" />
+              <TextBlock Classes="dim small" Text="Puts the logs of the game, the loader and Venture and your mod list into one zip. Names, addresses and accounts are taken out where Holster knows them, but look through it before you share it. Holster sends nothing itself." />
+            </StackPanel>
+            <Button Grid.Column="1" Classes="primary" VerticalAlignment="Center" Content="Save logs" Click="OnLogs" />
+          </Grid>
+        </Border>
+        <Border Classes="line">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+              <TextBlock Classes="name" Text="Mods and settings" />
+              <TextBlock Classes="dim small" Text="Where this copy of the game reads its mods from." />
+            </StackPanel>
+            <Button Grid.Column="1" VerticalAlignment="Center" Content="Open folder" Click="OnModFolder" AutomationProperties.Name="Open the folder of mods and settings" />
+          </Grid>
+        </Border>
+        <Border Classes="line">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+              <TextBlock Classes="name" Text="What Holster keeps" />
+              <TextBlock Classes="dim small" Text="Save backups, profiles, earlier versions and what undo needs." />
+            </StackPanel>
+            <Button Grid.Column="1" VerticalAlignment="Center" Content="Open folder" Click="OnOwnFolder" AutomationProperties.Name="Open Holster’s folder" />
+          </Grid>
+        </Border>
+      </StackPanel>
+    </Border>
+  </Panel>
+</UserControl>

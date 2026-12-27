@@ -17,14 +17,18 @@ sealed class MainModel : Observable
     readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(6) };
     readonly List<string> _libraries;
     Dictionary<string, Contents> _contents = [];
-    int _load;
+    int _load, _tab;
+    ModPage? _page;
+    readonly SemaphoreSlim _writes = new(1);
+    string _profileName = "";
     bool _busy, _loaded, _gameRuns, _toastUndo;
     PlaceModel? _selected;
     string _title = "", _subtitle = "";
     string? _notice, _toast, _undoes;
     Question? _question;
 
-    sealed record Contents(ModList Mods, string? Undoes);
+    sealed record Contents(ModList Mods, IReadOnlyList<Change> Changes, IReadOnlyList<SettingsFile> Settings,
+        IReadOnlyList<(Profile Profile, (bool, bool) Same)> Profiles, IReadOnlyList<Backup> Backups);
 
     public MainModel(Setup setup)
     {
@@ -33,6 +37,9 @@ sealed class MainModel : Observable
         _toastTimer.Tick += (_, _) => Toast = null;
         CloseNotice = new Command(() => Notice = null);
         UndoLast = new Command(() => _ = Undo());
+        Back = new Command(() => { Page?.Settle(); Page = null; Show(); });
+        SaveProfile = new Command(() => _ = KeepProfile(ProfileName));
+        BackUp = new Command(() => _ = Do(() => Saves(Selected!.Data!).Make(automatic: false) == null ? "Nothing to back up since the last one" : "Save backed up", undo: false));
     }
 
     public ObservableCollection<PlaceModel> Places { get; } = [];
@@ -40,11 +47,18 @@ sealed class MainModel : Observable
     public ObservableCollection<string> LooseFiles { get; } = [];
     public Command CloseNotice { get; }
     public Command UndoLast { get; }
+    public Command Back { get; }
+    public Command SaveProfile { get; }
+    public Command BackUp { get; }
+    public ObservableCollection<ProfileModel> Profiles { get; } = [];
+    public ObservableCollection<BackupModel> Backups { get; } = [];
+    public ObservableCollection<ChangeModel> Changes { get; } = [];
+    public ObservableCollection<StrayModel> StraySettings { get; } = [];
 
     public string Title { get => _title; private set => Set(ref _title, value); }
     public string Subtitle { get => _subtitle; private set => Set(ref _subtitle, value); }
     public string? Notice { get => _notice; set => Set(ref _notice, value); }
-    public Question? Question { get => _question; private set => Set(ref _question, value); }
+    public Question? Question { get => _question; private set { Set(ref _question, value); Raise(nameof(HasQuestion)); } }
     public string? Toast { get => _toast; private set => Set(ref _toast, value); }
     public bool ToastUndo { get => _toastUndo; private set => Set(ref _toastUndo, value); }
 
@@ -55,7 +69,8 @@ sealed class MainModel : Observable
         {
             if (value == null || value == _selected) return;   // the list says null while it changes
             Set(ref _selected, value);
-            (Notice, Toast) = (null, null);
+            Page?.Settle();
+            (Notice, Toast, Page) = (null, null, null);
             Show();
         }
     }
@@ -66,15 +81,46 @@ sealed class MainModel : Observable
         private set { Set(ref _gameRuns, value); RaiseCan(); }
     }
 
+    public int Tab
+    {
+        get => _tab;
+        set
+        {
+            if (value < 0 || value == _tab) return;   // the list says -1 while it is hidden
+            Page?.Settle();
+            Set(ref _tab, value);
+            (Notice, Toast, Page) = (null, null, null);
+            Show();
+        }
+    }
+
+    /// <summary>The mod that is open, on top of the tab.</summary>
+    public ModPage? Page { get => _page; private set => Set(ref _page, value); }
+
+    public string ProfileName { get => _profileName; set => Set(ref _profileName, value ?? ""); }
+
     bool Busy { get => _busy; set { _busy = value; RaiseCan(); } }
 
     public bool NothingFound => _loaded && Places.Count == 0;
-    public bool HasMods => Mods.Count > 0;
-    public bool HasLoose => LooseFiles.Count > 0;
+    public bool HasMods => OnMods && Mods.Count > 0;
+    public bool HasLoose => OnMods && LooseFiles.Count > 0;
+    public bool HasStray => OnMods && StraySettings.Count > 0;
+    public bool HasTabs => HasData && Page == null;
+    public bool OnPage => Page != null;
+    public bool HasQuestion => Question != null;
+    public bool OnMods => HasTabs && Tab == 0;
+    public bool OnProfiles => HasTabs && Tab == 1;
+    public bool OnSaves => HasTabs && Tab == 2;
+    public bool OnHistory => HasTabs && Tab == 3;
+    public bool OnHelp => HasTabs && Tab == 4;
+    public bool ShowsUndo => OnMods || OnHistory || OnPage;
+    public bool HasProfiles => Profiles.Count > 0;
+    public bool HasBackups => Backups.Count > 0;
+    public bool HasChanges => Changes.Count > 0;
     public bool HasData => Selected?.Data != null;
     public bool CanChange => HasData && !GameRuns && !Busy;
-    public bool CanUndo => CanChange && _undoes != null;
-    public string UndoTip => _undoes == null ? "There is nothing to undo" : $"Undo: {_undoes}";
+    public bool CanUndo => Page != null ? Page.Undoes != null : CanChange && _undoes != null;
+    public string UndoTip => (Page != null ? Page.Undoes : _undoes) is { } u ? $"Undo: {u}" : "There is nothing to undo";
 
     void RaiseCan()
     {
@@ -91,19 +137,30 @@ sealed class MainModel : Observable
             await Try(() =>
             {
                 var cutOff = Everywhere(Find()).Where(p => p.Data != null)
-                    .Select(p => Store(p.Data!).Recover()).OfType<string>().ToList();
+                    .SelectMany(p => new[] { Store(p.Data!).Recover(), Saves(p.Data!).Recover() }).OfType<string>().ToList();
                 return cutOff.Count == 0 ? null : $"“{string.Join("”, “", cutOff)}” was cut off last time, so it has been taken back.";
             }, problem: true);
+            await BackUpAll();
         }
         await Reload();
     }
 
-    public void CheckGame()
+    /// <summary>At the start and after the game: keeps a copy of every save that is different from its last backup.</summary>
+    Task BackUpAll() => Try(() =>
+    {
+        foreach (var d in Everywhere(Find()).Select(p => p.Data).OfType<DataFolder>()) Saves(d).Make(automatic: true);
+        return null;
+    }, problem: false);
+
+    public async void CheckGame()
     {
         var runs = _setup.GameRuns();
         if (runs == GameRuns) return;
         GameRuns = runs;
         Show();
+        if (runs) return;
+        await BackUpAll();
+        await Reload();
     }
 
     public async Task Reload()
@@ -118,7 +175,8 @@ sealed class MainModel : Observable
                 foreach (var d in Everywhere(f).Select(p => p.Data).OfType<DataFolder>())
                 {
                     var store = Store(d);
-                    c[d.Folder] = new Contents(store.List(), store.Changes().FirstOrDefault(x => x.State == ChangeState.Done)?.What);
+                    c[d.Folder] = new Contents(store.List(), store.Changes(), store.SettingsFiles(),
+                        store.Profiles().Select(p => (p, store.Matches(p))).ToList(), Saves(d).All());
                 }
                 return (f, c);
             });
@@ -201,8 +259,92 @@ sealed class MainModel : Observable
         await Do(() => store.Remove(mod.Id) == null ? null : $"Removed {mod.Title}. Its settings are kept");
     }
 
+    async void Open(ModModel mod)
+    {
+        if (Selected?.Data is not { } data || !_contents.TryGetValue(data.Folder, out var c)) return;
+        var files = c.Settings.Where(f => f.ModId == mod.Id).ToList();
+        await OpenPage(() => new ModPage(mod.Id, mod.Title, mod.Version, mod.Description, files, Store(data).Versions(mod.Id), WriteSetting, n => Notice = n, GoBack));
+    }
+
+    async void OpenStray(SettingsFile file) =>
+        await OpenPage(() => new ModPage(null, file.Name, null, null, [file], [], WriteSetting, n => Notice = n, _ => { }));
+
+    async Task OpenPage(Func<ModPage> make)
+    {
+        (Notice, Toast) = (null, null);
+        try
+        {
+            var page = await Task.Run(make);
+            page.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ModPage.Undoes)) { Raise(nameof(CanUndo)); Raise(nameof(UndoTip)); } };
+            Page = page;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Notice = e.Message; }
+        Show();
+    }
+
+    /// <summary>One after the other, and never in the way of the game, so this doesn't wait for it to close.</summary>
+    async Task<bool> WriteSetting(SettingsFile file, string key, string value)
+    {
+        await _writes.WaitAsync();
+        try { await Task.Run(() => file.Set(key, value)); return true; }
+        catch (ModException e) { Notice = e.Message; return false; }
+        finally { _writes.Release(); }
+    }
+
+    async void GoBack(KeptVersion version)
+    {
+        if (!CanChange) { Notice = "Close H3VR2 first."; return; }
+        await Add([version.File]);
+        if (Page?.Id is { } id && Mods.FirstOrDefault(m => m.Id == id) is { } mod) Open(mod);
+    }
+
+    async Task KeepProfile(string name)
+    {
+        if (Selected?.Data is not { } data || Busy) return;
+        name = name.Trim();
+        if (name.Length == 0) { Notice = "Give the profile a name first."; return; }
+        if (Profiles.Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+            && !await Ask($"Replace {name}?", ["It will keep the mods and settings as they are now."], "Replace")) return;
+        await Do(() => { Store(data).SaveProfile(name); return $"Saved {name}"; }, undo: false);
+        if (Notice == null) ProfileName = "";
+    }
+
+    async void UseProfile(Profile p)
+    {
+        if (Selected?.Data is not { } data || !CanChange) return;
+        var missing = await Task.Run(() => Store(data).MissingFrom(p));
+        if (missing.Count > 0 && !await Ask($"Use {p.Name}?", [$"{string.Join(", ", missing)} {(missing.Count == 1 ? "isn’t" : "aren’t")} installed any more. The rest of the profile still works."], "Use it")) return;
+        await Do(() => Store(data).UseProfile(p.Name) == null ? null : $"Using {p.Name}");
+    }
+
+    async void DeleteProfile(Profile p)
+    {
+        if (Selected?.Data is not { } data || Busy || !await Ask($"Delete {p.Name}?", ["Your mods and settings stay as they are. The profile can’t be brought back."], "Delete")) return;
+        await Do(() => { Store(data).DeleteProfile(p.Name); return $"Deleted {p.Name}"; }, undo: false);
+    }
+
+    async void Restore(Backup b)
+    {
+        if (Selected?.Data is not { } data || !CanChange) return;
+        if (!await Ask("Restore this save?", [$"Your progress, vault and preferences go back to {When.In(b.Time)}.", "What you have now is backed up first, so you can return to it."], "Restore")) return;
+        await Do(() => { Saves(data).Restore(b); return $"Your save is as it was {When.In(b.Time)}"; }, undo: false);
+    }
+
+    async void DeleteBackup(Backup b)
+    {
+        if (Selected?.Data is not { } data || Busy || !await Ask("Delete this backup?", [$"The one from {When.In(b.Time)} can’t be brought back."], "Delete")) return;
+        await Do(() => { Saves(data).Delete(b); return "Backup deleted"; }, undo: false);
+    }
+
+    public async Task CollectLogs(string to)
+    {
+        if (Selected is not { Data: { } data } place) return;
+        await Do(() => $"Saved {LogFile.Write(to, _setup.VentureRoot, data, place.Game, Store(data).List()).Count} files to {Path.GetFileName(to)}", undo: false);
+    }
+
     async Task Undo()
     {
+        if (Page != null) { await Page.Undo(); return; }
         if (Selected?.Data is not { } data || !CanUndo) return;
         await Do(() => $"Undone: {Store(data).Undo().What}", undo: false);
     }
@@ -268,15 +410,34 @@ sealed class MainModel : Observable
     void Show()
     {
         var c = Selected?.Data is { } d ? _contents.GetValueOrDefault(d.Folder) : null;
-        Sync(Mods, (c?.Mods.Mods ?? []).Select(m => new ModModel(m, Switch, Remove)).ToList(), m => m.Id, (old, _) =>
-            old.Update(c!.Mods.Mods.First(m => m.Id == old.Id)));
+        Sync(Mods, (c?.Mods.Mods ?? []).Select(m => new ModModel(m, HasSettings(m.Id), Switch, Remove, Open)).ToList(), m => m.Id, (old, _) =>
+            old.Update(c!.Mods.Mods.First(m => m.Id == old.Id), HasSettings(old.Id)));
+        bool HasSettings(string id) => c!.Settings.Any(f => f.ModId == id);
+        Fill(Profiles, c?.Profiles.Select(p => new ProfileModel(p.Profile, p.Same, UseProfile, x => _ = KeepProfile(x.Name), DeleteProfile)));
+        Fill(Backups, c?.Backups.Select(b => new BackupModel(b, Restore, DeleteBackup)));
+        Fill(Changes, c?.Changes.Select(x => new ChangeModel(x.What, When.At(x.Time.LocalDateTime), x.State != ChangeState.Done)));
+        Fill(StraySettings, c?.Settings.Where(f => f.ModId == null).Select(f => new StrayModel(f.Name, new Command(() => OpenStray(f)))));
+        try { Page?.Refresh(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Notice = e.Message; }
         LooseFiles.Clear();
         foreach (var f in c?.Mods.LooseFiles ?? []) LooseFiles.Add(f);
-        _undoes = c?.Undoes;
+        _undoes = c?.Changes.FirstOrDefault(x => x.State == ChangeState.Done)?.What;
         (Title, Subtitle) = Selected == null
             ? ("H3VR2 wasn’t found", "Venture has it nowhere on this PC that Holster knows of. If it is installed, pick the folder Venture installs games in.")
-            : Headline(Selected, c?.Mods.Mods ?? []);
-        foreach (var name in new[] { nameof(NothingFound), nameof(HasMods), nameof(HasLoose), nameof(HasData), nameof(UndoTip) }) Raise(name);
+            : Page != null ? (Page.Title, Page.Subtitle)
+            : !HasData || Tab == 0 ? Headline(Selected, c?.Mods.Mods ?? [])
+            : Tab switch
+            {
+                1 => (Profiles.FirstOrDefault(p => p.InUse) is { } used ? $"{used.Name} is in use" : HasProfiles ? "No profile in use" : "No profiles yet",
+                    "A profile keeps which mods are on and all their settings, so you can switch between setups."),
+                2 => (c!.Backups.Count > 0 ? $"Last backup {When.In(c.Backups[0].Time)}" : "No backups yet",
+                    "Your progress, vault and preferences are backed up when Holster starts and after you play, if they changed. The last 10 automatic ones are kept."),
+                3 => (HasChanges ? _undoes != null ? $"Last change: {_undoes}" : "Everything is undone" : "Nothing changed yet", "Undo takes back the newest one first. The last 20 are kept."),
+                _ => ("Logs and folders", "For when a mod doesn’t do what it should."),
+            };
+        if (GameRuns && HasTabs && Tab is (1 or 2)) Subtitle = "H3VR2 is running. Close it to change this.";
+        foreach (var name in new[] { nameof(NothingFound), nameof(HasData), nameof(UndoTip), nameof(HasMods), nameof(HasLoose), nameof(HasStray), nameof(HasTabs), nameof(OnPage),
+            nameof(OnMods), nameof(OnProfiles), nameof(OnSaves), nameof(OnHistory), nameof(OnHelp), nameof(ShowsUndo), nameof(HasProfiles), nameof(HasBackups), nameof(HasChanges) }) Raise(name);
         RaiseCan();
     }
 
@@ -318,6 +479,16 @@ sealed class MainModel : Observable
     Found Find() => Venture.Find(_setup.VentureRoot, _libraries);
 
     ModStore Store(DataFolder d) => new(d, _setup.History(d), _setup.GameRuns);
+
+    SaveBackups Saves(DataFolder d) => new(d, _setup.History(d), _setup.GameRuns);
+
+    public string? OwnFolder => Selected?.Data is { } d ? _setup.History(d) : null;
+
+    static void Fill<T>(ObservableCollection<T> shown, IEnumerable<T>? now)
+    {
+        shown.Clear();
+        foreach (var x in now ?? []) shown.Add(x);
+    }
 
     static IEnumerable<(GameCopy? Game, DataFolder? Data)> Everywhere(Found found) =>
         found.Games.SelectMany(g => g.Data.Count == 0 ? [(g, null)] : g.Data.Select(d => ((GameCopy?)g, (DataFolder?)d)))

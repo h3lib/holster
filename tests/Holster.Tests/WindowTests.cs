@@ -205,7 +205,7 @@ public sealed class WindowTests : IDisposable
             Shot(window, "running");
             _pc.GameRuns = false;
             model.CheckGame();
-            Assert.True(model.CanChange);
+            await Until(() => model.CanChange);   // after the backup of what was played
         });
     }
 
@@ -240,6 +240,219 @@ public sealed class WindowTests : IDisposable
         });
     }
 
+    const string Cursed = "any_round=1   # some round\nmagazine_snap=2  # 2 = x, 1 = y, 0 = z\nrecoil_scale=100  # percent (0-300)\nfull_auto_rpm=0  # 0 = free, else (120-1200)\nlog_hits=20\n";
+
+    string CfgText(string name) => File.ReadAllText(_pc.PathOf(name));
+
+    async Task<ModPage> OpenSettings(MainWindow window, MainModel model, string mod)
+    {
+        Click(window, Find<Button>(window, $"Settings of {mod}"));
+        await Until(() => model.Page != null);
+        return model.Page!;
+    }
+
+    [Fact]
+    public Task Settings_of_every_kind_are_written_and_undone()
+    {
+        _pc.Store.Install(_pc.Mod("cursed"));
+        _pc.Write("cursed.cfg", System.Text.Encoding.UTF8.GetBytes(Cursed));
+        return Run(async (window, model) =>
+        {
+            var page = await OpenSettings(window, model, "CURSED");
+            Assert.Equal("CURSED", model.Title);
+            Assert.False(model.CanUndo);
+
+            Click(window, Find<ToggleButton>(window, "Any round in any gun"));
+            await Until(() => CfgText("cursed.cfg").Contains("any_round=0   # some round"));
+
+            var recoil = Find<TextBox>(window, "Recoil of semi-automatic and automatic guns");
+            Click(window, recoil);
+            recoil.SelectAll();
+            window.KeyTextInput("9999");
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            await Until(() => CfgText("cursed.cfg").Contains("recoil_scale=300  #"));
+            Assert.Equal("300", recoil.Text);
+            recoil.SelectAll();
+            window.KeyTextInput("lots");
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            await Until(() => model.Notice != null && recoil.Text == "300");
+            Assert.Contains("isn’t a number", model.Notice);
+
+            Click(window, recoil);
+            recoil.SelectAll();
+            window.KeyTextInput("many");
+            Click(window, Find<TextBox>(window, "Uses written to the log"));   // leaving the box counts too
+            await Until(() => recoil.Text == "300");
+
+            Click(window, Find<RepeatButton>(window, "More: Most rounds a minute"));
+            await Until(() => CfgText("cursed.cfg").Contains("full_auto_rpm=120  #"));
+
+            var snap = Find<ComboBox>(window, "How a wrong magazine goes in");
+            Assert.Equal("All the way", ((Option)snap.SelectedItem!).Label);
+            snap.SelectedIndex = 2;
+            await Until(() => CfgText("cursed.cfg").Contains("magazine_snap=0  #"));
+
+            var slider = Find<Slider>(window, "Recoil of semi-automatic and automatic guns, slider");
+            slider.Value = 200; slider.Value = 151.2; slider.Value = 150.4;
+            await Until(() => CfgText("cursed.cfg").Contains("recoil_scale=150  #"));
+
+            for (var i = 0; i < 5; i++)
+            {
+                Assert.True(model.CanUndo);
+                Click(window, Find<Button>(window, "Undo"));
+                await Task.Delay(80);
+            }
+            Assert.False(model.CanUndo);
+            Assert.Equal(Cursed, CfgText("cursed.cfg"));
+            Assert.Equal("All the way", ((Option)snap.SelectedItem!).Label);
+
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Assert.Null(model.Page);
+            Assert.Equal("1 mod on", model.Title);
+        });
+    }
+
+    [Theory]
+    [InlineData("Мод для игры. Adds a second vendo to the hub.", "Adds a second vendo to the hub.")]
+    [InlineData("Мод для игры.", "Мод для игры.")]
+    [InlineData("Für dich. Ganz schön!", "Für dich. Ganz schön!")]
+    public void A_description_in_two_languages_shows_the_readable_one(string text, string shown) => Assert.Equal(shown, ModModel.Readable(text));
+
+    [Fact]
+    public Task Settings_work_while_the_game_runs_and_follow_the_file()
+    {
+        _pc.Store.Install(_pc.Mod("h3mp2", "1.0.1"));
+        _pc.GameRuns = true;
+        return Run(async (window, model) =>
+        {
+            var page = await OpenSettings(window, model, "H3MP2");
+            Click(window, Find<ToggleButton>(window, "Friendly fire"));
+            await Until(() => File.Exists(_pc.PathOf("h3mp2.cfg")));
+            Assert.Equal("pvp=0\n", CfgText("h3mp2.cfg"));
+            _pc.Write("h3mp2.cfg", "pvp=1\n"u8.ToArray());
+            await model.Reload();
+            Assert.True(Find<ToggleButton>(window, "Friendly fire").IsChecked);
+
+            page.Filter = "grenades";
+            Assert.Equal("Grenades of others hurt you", Assert.Single(Assert.Single(page.Sections).Settings).Label);
+            page.Filter = "zzz";
+            Assert.True(page.NothingFits);
+        });
+    }
+
+    [Fact]
+    public Task A_setting_that_cannot_be_written_goes_back_and_says_why()
+    {
+        _pc.Store.Install(_pc.Mod("cursed"));
+        _pc.Write("cursed.cfg", System.Text.Encoding.UTF8.GetBytes(Cursed));
+        return Run(async (window, model) =>
+        {
+            await OpenSettings(window, model, "CURSED");
+            using (File.Open(_pc.PathOf("cursed.cfg"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                Click(window, Find<ToggleButton>(window, "Any round in any gun"));
+                await Until(() => model.Notice != null);
+            }
+            Assert.True(Find<ToggleButton>(window, "Any round in any gun").IsChecked);
+            Assert.Equal(Cursed, CfgText("cursed.cfg"));
+        });
+    }
+
+    [Fact]
+    public Task An_earlier_version_goes_back_from_the_page()
+    {
+        _pc.Store.Install(_pc.Mod("tunr", "1.0.0"));
+        _pc.Store.Install(_pc.Mod("tunr", "1.1.0"));
+        return Run(async (window, model) =>
+        {
+            Click(window, Find<Button>(window, "Details of TUNR"));
+            await Until(() => model.Page != null);
+            var back = model.Page!.Versions.Single(v => v.CanUse);
+            Assert.Equal("1.0.0", back.Version);
+            Click(window, Find<Button>(window, back.UseName));
+            await Until(() => model.Question != null);
+            Click(window, Find<Button>(window, "Install anyway"));
+            await Until(() => model.Page!.Versions.Any(v => v is { Version: "1.1.0", CanUse: true }));
+            Assert.Equal("1.0.0", _pc.Installed("tunr")!.Manifest!.Version);
+        });
+    }
+
+    [Fact]
+    public Task Profiles_are_saved_used_and_deleted()
+    {
+        _pc.Store.Install(_pc.Mod("tunr"));
+        _pc.Store.Install(_pc.Mod("testr"));
+        return Run(async (window, model) =>
+        {
+            model.Tab = 1;
+            Assert.Equal("No profiles yet", model.Title);
+            var name = Find<TextBox>(window, "Name of the new profile");
+            Click(window, name);
+            window.KeyTextInput("Raids");
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            await Until(() => model.Title == "Raids is in use");
+            _pc.Store.SetOn("tunr", false);
+            await model.Reload();
+            Assert.Equal("No profile in use", model.Title);
+            Click(window, Find<Button>(window, "Use Raids"));
+            await Until(() => model.Title == "Raids is in use");
+            Assert.Equal(ModState.On, _pc.Installed("tunr")!.State);
+            Assert.True(model.ToastUndo);
+            Click(window, Find<Button>(window, "Delete Raids"));
+            await Until(() => model.Question != null);
+            Click(window, window.GetVisualDescendants().OfType<Button>().Last(b => b.IsEffectivelyVisible && b.Content as string == "Delete"));
+            await Until(() => !model.HasProfiles);
+        });
+    }
+
+    [Fact]
+    public Task Saves_are_backed_up_by_themselves_and_restored()
+    {
+        var save = Path.Combine(_pc.Data.Folder, "external-data", "files", "SaveData", "money");
+        Directory.CreateDirectory(Path.GetDirectoryName(save)!);
+        File.WriteAllText(save, "rich");
+        return Run(async (window, model) =>
+        {
+            await Until(() => model.HasBackups);
+            model.Tab = 2;
+            Assert.StartsWith("Last backup today at", model.Title);
+
+            _pc.GameRuns = true;
+            model.CheckGame();
+            Assert.False(Find<Button>(window, "Back up now").IsEffectivelyEnabled);
+            File.WriteAllText(save, "poor");
+            _pc.GameRuns = false;
+            model.CheckGame();
+            await Until(() => model.Backups.Count == 2);
+
+            model.Backups[1].Restore.Execute(null);
+            await Until(() => model.Question != null);
+            Click(window, window.GetVisualDescendants().OfType<Button>().Last(b => b.IsEffectivelyVisible && b.Content as string == "Restore"));
+            await Until(() => model.Toast != null);
+            Assert.Equal("rich", File.ReadAllText(save));
+        });
+    }
+
+    [Fact]
+    public Task Every_tab_opens_by_mouse_and_history_can_be_undone_there()
+    {
+        _pc.Store.Install(_pc.Mod("tunr"));
+        return Run(async (window, model) =>
+        {
+            foreach (var (tab, title) in new[] { ("Help", "Logs and folders"), ("Saves", "No backups yet"), ("History", "Last change: Install TUNR 1.0.0") })
+            {
+                window.UpdateLayout();
+                Click(window, window.GetVisualDescendants().OfType<ListBoxItem>().First(i => i.Content as string == tab));
+                Assert.Equal(title, model.Title);
+            }
+            Click(window, Find<Button>(window, "Undo"));
+            await Until(() => model.Title == "Everything is undone");
+            Assert.Null(_pc.Installed("tunr"));
+            await model.CollectLogs(Path.Combine(_pc.Top, "logs.zip"));
+            Assert.True(File.Exists(Path.Combine(_pc.Top, "logs.zip")));
+        });
+    }
+
     /// <summary>For looking at the window with real mods: HOLSTER_TRIAL is a copy of Venture's folder.</summary>
     [Fact]
     public Task Pictures_of_a_copy_of_real_mods()
@@ -252,9 +465,41 @@ public sealed class WindowTests : IDisposable
             window.Show();
             await Until(() => model.Title != "");
             Shot(window, "real");
+            foreach (var mod in new[] { "Cursed", "H3MP2" })
+            {
+                model.Mods.First(m => m.Title == mod).Open.Execute(null);
+                await Until(() => model.Page?.Title == mod);
+                Shot(window, "settings-" + mod.ToLowerInvariant());
+                var scroller = window.GetVisualDescendants().OfType<ScrollViewer>().First(s => s.Name == "Scroller");
+                scroller.ScrollToEnd();
+                await Task.Delay(30);
+                Shot(window, "settings-" + mod.ToLowerInvariant() + "-end");
+                var choice = window.GetVisualDescendants().OfType<ComboBox>().First(c => c.IsEffectivelyVisible);
+                choice.BringIntoView();
+                choice.IsDropDownOpen = true;
+                await Task.Delay(50);
+                Shot(window, "choice-" + mod.ToLowerInvariant());
+                choice.IsDropDownOpen = false;
+                model.Back.Execute(null);
+            }
+            model.ProfileName = "Raids with friends";
+            model.Tab = 1;
+            model.SaveProfile.Execute(null);
+            await Until(() => model.HasProfiles && model.CanChange);
+            model.ProfileName = "";
+            foreach (var (i, name) in new[] { "mods", "profiles", "saves", "history", "help" }.Index())
+            {
+                model.Tab = i;
+                await Task.Delay(30);
+                Shot(window, "tab-" + name);
+            }
             (window.Width, window.Height) = (760, 460);
+            model.Tab = 0;
             await Task.Delay(50);
             Shot(window, "small");
+            model.Mods.First(m => m.Title == "Cursed").Open.Execute(null);
+            await Until(() => model.Page != null);
+            Shot(window, "small-settings");
             window.Close();
             return true;
         }, CancellationToken.None);

@@ -19,10 +19,13 @@ public static partial class LogFile
             .Concat(Newest(Path.Combine(ventureRoot, "logs"), "runtime-" + ModFolder.Package + "*.log", 4)).ToList();
         try
         {
+            var texts = files.Select(f => (Name: Path.GetFileName(f), Text: Tail(f))).ToList();
+            // The game logs account numbers next to their name once, and maybe without it elsewhere.
+            secrets.AddRange(texts.SelectMany(t => AccountNumber().Matches(t.Text)).Select(m => m.Groups[1].Value).Distinct());
             using var zip = new ZipArchive(File.Create(to), ZipArchiveMode.Create);
             Add("mods.txt", Overview(game, mods));
-            foreach (var f in files) Add(Path.GetFileName(f), Clean(Tail(f), secrets));
-            return files.Select(f => Path.GetFileName(f)).Prepend("mods.txt").ToList();
+            foreach (var (name, text) in texts) Add(name, Clean(text, secrets));
+            return texts.Select(t => t.Name).Prepend("mods.txt").ToList();
 
             void Add(string name, string text)
             {
@@ -76,6 +79,9 @@ public static partial class LogFile
 
     [GeneratedRegex("^(nick|name|nickname|callsign|user|username|player|ip|host|address|server|password|pass|token|key)$", RegexOptions.IgnoreCase)]
     private static partial Regex PrivateKey();
+
+    [GeneratedRegex(@"(?:user|oculus|meta|account|player|profile|org(?:_?scoped)?)_?-?id[""']?\s*[:=]\s*[""']?([\w-]{6,})", RegexOptions.IgnoreCase)]
+    private static partial Regex AccountNumber();
 
     [GeneratedRegex(@"[\w.+-]+@[\w-]+(\.[\w-]+)*\.[A-Za-z]{2,}")]
     private static partial Regex Email();

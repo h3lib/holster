@@ -181,6 +181,155 @@
   </Style>
   <Style Selector="ListBox.nav ListBoxItem:focus-visible /template/ Border#face"><Setter Property="BoxShadow" Value="inset 0 0 0 2 #aac2ff" /></Style>
 
+  <!-- Pages of one copy of the game -->
+  <Style Selector="ListBox.tabs">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="ItemsPanel"><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate></Setter>
+  </Style>
+  <Style Selector="ListBox.tabs ListBoxItem">
+    <Setter Property="Foreground" Value="{StaticResource Dim}" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="face" Background="Transparent" CornerRadius="6" Padding="12,5">
+          <ContentPresenter Name="PART_ContentPresenter" Background="Transparent" Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="ListBox.tabs ListBoxItem:pointerover"><Setter Property="Foreground" Value="{StaticResource Strong}" /></Style>
+  <Style Selector="ListBox.tabs ListBoxItem:selected"><Setter Property="Foreground" Value="{StaticResource Strong}" /></Style>
+  <Style Selector="ListBox.tabs ListBoxItem /template/ ContentPresenter"><Setter Property="Background" Value="Transparent" /></Style>
+  <Style Selector="ListBox.tabs ListBoxItem:selected /template/ Border#face"><Setter Property="Background" Value="{StaticResource Inset}" /></Style>
+  <Style Selector="ListBox.tabs ListBoxItem:focus-visible /template/ Border#face"><Setter Property="BoxShadow" Value="inset 0 0 0 2 #aac2ff" /></Style>
+
+  <Style Selector="TextBox">
+    <Setter Property="MinHeight" Value="31" />
+    <Setter Property="Padding" Value="10,4" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Background" Value="#1b1b1b" />
+    <Setter Property="Foreground" Value="{StaticResource Strong}" />
+    <Setter Property="CaretBrush" Value="{StaticResource Strong}" />
+    <Setter Property="SelectionBrush" Value="#4d6699" />
+    <Setter Property="SelectionForegroundBrush" Value="{StaticResource Strong}" />
+    <Setter Property="PlaceholderForeground" Value="{StaticResource Faint}" />
+    <Setter Property="BorderBrush" Value="#3a3a3a" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+  <Style Selector="TextBox:pointerover /template/ Border#border"><Setter Property="BorderBrush" Value="#4a4a4a" /></Style>
+  <Style Selector="TextBox:focus /template/ Border#border"><Setter Property="BorderBrush" Value="{StaticResource Focus}" /></Style>
+
+  <Style Selector="ComboBox">
+    <Setter Property="Height" Value="31" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
+    <Setter Property="Foreground" Value="{StaticResource Strong}" />
+    <Setter Property="MaxDropDownHeight" Value="320" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Panel>
+          <Border Name="face" Background="#2b2b2b" CornerRadius="6" Padding="12,0,10,0" BoxShadow="inset 0 1 0 0 #525252, inset 0 0 0 1 #3a3a3a, 0 1 2 0 #8c000000">
+            <Grid ColumnDefinitions="*,Auto">
+              <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding ItemTemplate}" Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center" />
+              <Path Grid.Column="1" Data="M0.5,0.5 L4.5,4.5 L8.5,0.5" Stroke="{StaticResource Dim}" StrokeThickness="1.5" VerticalAlignment="Center" Margin="8,0,0,0" />
+            </Grid>
+          </Border>
+          <Popup Name="PART_Popup" WindowManagerAddShadowHint="False" IsLightDismissEnabled="True" Placement="BottomEdgeAlignedLeft" VerticalOffset="4"
+                 IsOpen="{TemplateBinding IsDropDownOpen, Mode=TwoWay}" MinWidth="{Binding Bounds.Width, RelativeSource={RelativeSource TemplatedParent}}"
+                 MaxHeight="{TemplateBinding MaxDropDownHeight}" PlacementTarget="{Binding $self.Parent}">
+            <Border Background="{StaticResource Inset}" BorderBrush="{StaticResource LineStrong}" BorderThickness="1" CornerRadius="6" Padding="4">
+              <ScrollViewer><ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" /></ScrollViewer>
+            </Border>
+          </Popup>
+        </Panel>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="ComboBox:pointerover /template/ Border#face"><Setter Property="Background" Value="#333333" /></Style>
+  <Style Selector="ComboBox:focus-visible /template/ Border#face"><Setter Property="BoxShadow" Value="0 0 0 2 #242424, 0 0 0 4 #aac2ff" /></Style>
+  <Style Selector="ComboBoxItem">
+    <Setter Property="Foreground" Value="{StaticResource Text}" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="face" Background="Transparent" CornerRadius="4" Padding="8,5">
+          <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="ComboBoxItem /template/ ContentPresenter"><Setter Property="Background" Value="Transparent" /></Style>
+  <Style Selector="ComboBoxItem:selected /template/ ContentPresenter"><Setter Property="Background" Value="Transparent" /></Style>
+  <Style Selector="ComboBoxItem:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="Transparent" /></Style>
+  <Style Selector="ComboBoxItem:selected /template/ Border#face"><Setter Property="Background" Value="#3d3d3d" /></Style>
+  <Style Selector="ComboBoxItem:pointerover /template/ Border#face"><Setter Property="Background" Value="#464646" /></Style>
+  <Style Selector="ComboBoxItem:focus-visible /template/ Border#face"><Setter Property="BoxShadow" Value="inset 0 0 0 2 #aac2ff" /></Style>
+
+  <Style Selector="Slider:horizontal">
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Grid Background="Transparent" Height="24">
+          <Border Height="4" CornerRadius="2" Background="#454545" VerticalAlignment="Center" />
+          <Track Name="PART_Track" Orientation="Horizontal" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" Value="{TemplateBinding Value, Mode=TwoWay}">
+            <Track.DecreaseButton>
+              <RepeatButton Name="PART_DecreaseButton" Classes="fill" Focusable="False" />
+            </Track.DecreaseButton>
+            <Track.IncreaseButton>
+              <RepeatButton Name="PART_IncreaseButton" Classes="page" Focusable="False" />
+            </Track.IncreaseButton>
+            <Thumb Name="thumb" Width="14" Height="14">
+              <Thumb.Template><ControlTemplate><Border Name="knob" Background="#e6e6e6" CornerRadius="7" BoxShadow="0 1 2 0 #8c000000" /></ControlTemplate></Thumb.Template>
+            </Thumb>
+          </Track>
+        </Grid>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="RepeatButton.fill">
+    <Setter Property="Template"><ControlTemplate><Panel Background="Transparent"><Border Height="4" CornerRadius="2" Background="#b8b8b8" VerticalAlignment="Center" /></Panel></ControlTemplate></Setter>
+  </Style>
+  <Style Selector="Slider:focus-visible /template/ Thumb#thumb /template/ Border#knob"><Setter Property="BoxShadow" Value="0 0 0 2 #242424, 0 0 0 4 #aac2ff" /></Style>
+
+  <Style Selector="RepeatButton.step">
+    <Setter Property="Width" Value="28" />
+    <Setter Property="Height" Value="31" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{StaticResource Dim}" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="face" Background="{TemplateBinding Background}" CornerRadius="6">
+          <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="RepeatButton.step Path">
+    <Setter Property="Width" Value="10" />
+    <Setter Property="Height" Value="10" />
+    <Setter Property="StrokeThickness" Value="1.5" />
+    <Setter Property="Stroke" Value="{Binding $parent[RepeatButton].Foreground}" />
+  </Style>
+  <Style Selector="RepeatButton.step:pointerover"><Setter Property="Background" Value="#14ffffff" /><Setter Property="Foreground" Value="{StaticResource Strong}" /></Style>
+  <Style Selector="RepeatButton.step:focus-visible /template/ Border#face"><Setter Property="BoxShadow" Value="inset 0 0 0 2 #aac2ff" /></Style>
+
+  <Style Selector="TextBlock.undone"><Setter Property="Foreground" Value="{StaticResource Faint}" /></Style>
+  <Style Selector="Border.line">
+    <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="0,14" />
+  </Style>
+
   <Style Selector="Border.card">
     <Setter Property="Background" Value="{StaticResource Card}" />
     <Setter Property="BorderBrush" Value="{StaticResource Line}" />

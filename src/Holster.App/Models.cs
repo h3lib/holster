@@ -19,11 +19,12 @@ sealed class ModModel : Observable
 {
     readonly Action<ModModel, bool> _switch;
     InstalledMod _mod;
-    bool _isOn;
+    bool _isOn, _hasSettings;
 
-    public ModModel(InstalledMod mod, Action<ModModel, bool> switchTo, Action<ModModel> remove)
+    public ModModel(InstalledMod mod, bool hasSettings, Action<ModModel, bool> switchTo, Action<ModModel> remove, Action<ModModel> open)
     {
-        (_mod, _switch) = (mod, switchTo);
+        (_mod, _hasSettings, _switch) = (mod, hasSettings, switchTo);
+        Open = new Command(() => open(this));
         _isOn = mod.State != ModState.Off;
         Remove = new Command(() => remove(this));
         Repair = new Command(() => switchTo(this, true));
@@ -33,11 +34,14 @@ sealed class ModModel : Observable
     public string Title => _mod.Manifest?.Title ?? _mod.Id;
     public string? Version => _mod.Manifest?.Version;
     public string? Author => _mod.Manifest?.Author is { Length: > 0 } a ? "by " + a : null;
-    public string? Description => _mod.Manifest?.Description;
+    public string? Description => Readable(_mod.Manifest?.Description);
     public string? Problem => _mod.Problem;
     public bool CanSwitch => _mod.Manifest != null;
     public bool CanRepair => CanSwitch && Problem != null;
     public string RemoveName => "Remove " + Title;
+    public string OpenText => _hasSettings ? "Settings" : "Details";
+    public string OpenName => $"{OpenText} of {Title}";
+    public ICommand Open { get; }
     public ICommand Remove { get; }
     public ICommand Repair { get; }
 
@@ -53,9 +57,18 @@ sealed class ModModel : Observable
         }
     }
 
-    public void Update(InstalledMod mod)
+    /// <summary>Some authors write a description in two languages, one after the other. Shows the sentences in Latin letters, if there are any.</summary>
+    internal static string? Readable(string? text)
     {
-        _mod = mod;
+        if (text == null || !text.Any(IsForeign)) return text;
+        var latin = System.Text.RegularExpressions.Regex.Split(text, @"(?<=[.!?])\s+").Where(s => !s.Any(IsForeign)).ToList();
+        return latin.Sum(s => s.Length) >= 20 ? string.Join(" ", latin) : text;
+        static bool IsForeign(char c) => char.IsLetter(c) && c > '\u024F';
+    }
+
+    public void Update(InstalledMod mod, bool hasSettings)
+    {
+        (_mod, _hasSettings) = (mod, hasSettings);
         _isOn = mod.State != ModState.Off;
         Raise("");   // all of them
     }
@@ -79,4 +92,45 @@ sealed class Question
     public ICommand Accept { get; }
     public ICommand Cancel { get; }
     public Task<bool> Answer => _answer.Task;
+}
+
+sealed class ProfileModel(Profile p, (bool Mods, bool Settings) same, Action<Profile> use, Action<Profile> save, Action<Profile> delete)
+{
+    public string Name => p.Name;
+    public bool InUse => same is (true, true);
+    public string Note => $"{(p.On.Count == 1 ? "1 mod" : $"{p.On.Count} mods")} on" + same switch
+    {
+        (true, true) => ". In use",
+        (true, false) => ". In use, but its settings were changed since",
+        _ => "",
+    };
+    public bool CanUse => !InUse;
+    public bool CanSave => same is (true, false);
+    public string UseName => $"Use {p.Name}";
+    public string SaveName => $"Update {p.Name}";
+    public string DeleteName => $"Delete {p.Name}";
+    public Command Use { get; } = new(() => use(p));
+    public Command Save { get; } = new(() => save(p));
+    public Command Delete { get; } = new(() => delete(p));
+}
+
+sealed class BackupModel(Backup b, Action<Backup> restore, Action<Backup> delete)
+{
+    public string Time => When.At(b.Time);
+    public string Note => $"{(b.Automatic ? "Automatic" : "Made by you")}, {Math.Max(1, b.Size / 1024)} KB";
+    public string RestoreName => $"Restore {Time}";
+    public string DeleteName => $"Delete {Time}";
+    public Command Restore { get; } = new(() => restore(b));
+    public Command Delete { get; } = new(() => delete(b));
+}
+
+sealed record ChangeModel(string What, string Time, bool Undone)
+{
+    public string Note => Undone ? Time + ". Undone" : Time;
+}
+
+/// <summary>A settings file of no mod that is installed.</summary>
+sealed record StrayModel(string Name, Command Open)
+{
+    public string OpenName => $"Settings in {Name}";
 }

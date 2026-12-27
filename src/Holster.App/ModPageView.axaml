@@ -1,0 +1,78 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="using:Holster.Ui" xmlns:h="using:Holster"
+             x:Class="Holster.Ui.ModPageView" x:DataType="ui:ModPage">
+  <StackPanel>
+    <TextBlock Classes="dim" Margin="0,12,0,0" Text="{Binding Description}" IsVisible="{Binding HasDescription}" />
+    <TextBox Name="Search" Margin="0,24,0,0" Width="280" HorizontalAlignment="Left" PlaceholderText="Search settings" Text="{Binding Filter}"
+             IsVisible="{Binding CanSearch}" AutomationProperties.Name="Search settings" />
+    <TextBlock Classes="dim" Margin="0,24,0,0" Text="No setting fits that." IsVisible="{Binding NothingFits}" />
+
+    <ItemsControl ItemsSource="{Binding Sections}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="ui:SectionModel">
+          <StackPanel Margin="0,24,0,0">
+            <TextBlock Classes="heading" Margin="0,0,0,10" Text="{Binding Name}" IsVisible="{Binding HasName}" />
+            <Border Classes="card" Padding="24,0" ClipToBounds="True">
+              <ItemsControl ItemsSource="{Binding Settings}" Margin="0,0,0,-2">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="ui:SettingModel">
+                    <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="0,10" MinHeight="56">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,24,0" Background="Transparent" ToolTip.Tip="{Binding Tip}">
+                          <TextBlock Foreground="{StaticResource Strong}" TextWrapping="Wrap" Text="{Binding Label}" />
+                          <TextBlock Classes="dim small" Text="{Binding Help}" IsVisible="{Binding HasHelp}" />
+                        </StackPanel>
+                        <Panel Grid.Column="1" VerticalAlignment="Center">
+                          <ToggleButton Classes="switch" HorizontalAlignment="Right" IsChecked="{Binding IsOn}" IsVisible="{Binding IsSwitch}" AutomationProperties.Name="{Binding Label}" />
+                          <ComboBox Width="200" ItemsSource="{Binding Options}" SelectedItem="{Binding Choice}" IsVisible="{Binding IsChoice}" AutomationProperties.Name="{Binding Label}">
+                            <ComboBox.ItemTemplate>
+                              <DataTemplate x:DataType="h:Option"><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" /></DataTemplate>
+                            </ComboBox.ItemTemplate>
+                          </ComboBox>
+                          <TextBox Width="200" Text="{Binding Entry, UpdateSourceTrigger=LostFocus}" IsVisible="{Binding IsText}" AutomationProperties.Name="{Binding Label}" />
+                          <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsNumber}">
+                            <Slider Width="150" Minimum="{Binding Min}" Maximum="{Binding Max}" Value="{Binding Slide}" IsVisible="{Binding HasSlider}"
+                                    VerticalAlignment="Center" AutomationProperties.Name="{Binding SliderName}" />
+                            <TextBlock Classes="dim small" VerticalAlignment="Center" Text="{Binding Range}" IsVisible="{Binding !HasSlider}" />
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                              <RepeatButton Classes="step" Command="{Binding Down}" AutomationProperties.Name="{Binding LessName}"><Path Data="M0,5 H10" /></RepeatButton>
+                              <TextBox Width="60" TextAlignment="Center" Text="{Binding Entry, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="{Binding Label}" />
+                              <RepeatButton Classes="step" Command="{Binding Up}" AutomationProperties.Name="{Binding MoreName}"><Path Data="M0,5 H10 M5,0 V10" /></RepeatButton>
+                            </StackPanel>
+                          </StackPanel>
+                        </Panel>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Border>
+          </StackPanel>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+
+    <StackPanel Margin="0,24,0,0" IsVisible="{Binding HasVersions}">
+      <TextBlock Classes="heading" Text="Earlier versions" />
+      <TextBlock Classes="dim small" Margin="0,3,0,10" Text="Holster keeps the last builds you installed. Going back keeps your settings." />
+      <Border Classes="card" Padding="24,0" ClipToBounds="True">
+        <ItemsControl ItemsSource="{Binding Versions}" Margin="0,0,0,-2">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="ui:VersionModel">
+              <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="0,10" MinHeight="56">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Classes="name" Text="{Binding Version}" />
+                    <TextBlock Classes="dim small" Text="{Binding Note}" />
+                  </StackPanel>
+                  <Button Grid.Column="1" VerticalAlignment="Center" Content="Go back to this" Command="{Binding Use}" IsVisible="{Binding CanUse}" AutomationProperties.Name="{Binding UseName}" />
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Border>
+    </StackPanel>
+
+    <Button Classes="quiet" Margin="-12,16,0,0" HorizontalAlignment="Left" Content="Open the file in an editor" Click="OnOpenFile" IsVisible="{Binding HasFile}" />
+  </StackPanel>
+</UserControl>

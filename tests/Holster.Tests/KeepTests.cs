@@ -172,12 +172,13 @@ public sealed class KeepTests : IDisposable
         _pc.Store.Install(_pc.Mod("tunr"));
         _pc.Write("h3mp2.cfg", "name=Zork\nip=play.example.org\nport=7777\n"u8.ToArray());
         Save("external-data/files/h3mp2/loader.log",
-            $"Zork joined play.example.org (10.1.2.3:7777, fe80::1c2d:3e4f) {_pc.Data.Account} a@b.com token=abcdefgh1234 at 12:34:56 Zorkmid {Environment.UserName}\n");
+            $"Zork joined play.example.org (10.1.2.3:7777, fe80::1c2d:3e4f) {_pc.Data.Account} a@b.com token=abcdefgh1234 at 12:34:56 Zorkmid {Environment.UserName} 123456789012\n");
+        Save("external-data/files/Logs/log_1.txt", "with values: UserID=123456789012, Nonce=***");
         var to = Path.Combine(_pc.Top, "logs.zip");
-        Assert.Equal(["mods.txt", "loader.log"], LogFile.Write(to, _pc.Root, _pc.Data, null, _pc.Store.List()));
+        Assert.Equal(["mods.txt", "loader.log", "log_1.txt"], LogFile.Write(to, _pc.Root, _pc.Data, null, _pc.Store.List()));
         using var zip = ZipFile.OpenRead(to);
         using var log = new StreamReader(zip.GetEntry("loader.log")!.Open(), Encoding.UTF8);
-        Assert.Equal("<private> joined <private> (<address>:7777, <address>) <private> <email> token=<secret> at 12:34:56 Zorkmid <private>\n", log.ReadToEnd());
+        Assert.Equal("<private> joined <private> (<address>:7777, <address>) <private> <email> token=<secret> at 12:34:56 Zorkmid <private> <private>\n", log.ReadToEnd());
         using var mods = new StreamReader(zip.GetEntry("mods.txt")!.Open());
         Assert.Contains("tunr 1.0.0", mods.ReadToEnd());
     }

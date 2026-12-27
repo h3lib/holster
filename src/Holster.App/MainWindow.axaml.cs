@@ -39,11 +39,13 @@ sealed partial class MainWindow : Window
             // A question starts on the answer that changes nothing.
             if (e.PropertyName == nameof(MainModel.Question) && _model.Question != null)
                 Dispatcher.UIThread.Post(() => CancelButton.Focus(NavigationMethod.Tab));
+            if (e.PropertyName is nameof(MainModel.Page) or nameof(MainModel.Tab) or nameof(MainModel.Selected)) Scroller.Offset = default;
         };
         _gameCheck.Tick += (_, _) => _model.CheckGame();
         Opened += async (_, _) => { await _model.Start(); _started = true; _gameCheck.Start(); };
         // Something else may have changed the mods while the user was away.
         Activated += (_, _) => { if (_started) _ = _model.Reload(); };
+        Closing += (_, _) => { FocusManager?.Focus(null); _model.Page?.Settle(); };
         Closed += (_, _) => _gameCheck.Stop();
     }
 
@@ -51,6 +53,7 @@ sealed partial class MainWindow : Window
     {
         if (e.Key == Key.Escape && _model.Question != null) _model.Question.Cancel.Execute(null);
         else if (e is { Key: Key.Z, KeyModifiers: KeyModifiers.Control } && _model.Question == null) _model.UndoLast.Execute(null);
+        else if (e.Key == Key.Escape && _model.OnPage) _model.Back.Execute(null);
         else { base.OnKeyDown(e); return; }
         e.Handled = true;
     }
