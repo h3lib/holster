@@ -1,13 +1,29 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="using:Holster.Ui"
         x:Class="Holster.Ui.MainWindow" x:DataType="ui:MainModel" Title="Holster" Icon="/holster.ico"
-        Width="1000" Height="720" MinWidth="760" MinHeight="460" WindowStartupLocation="CenterScreen" DragDrop.AllowDrop="True">
+        Width="1000" Height="720" MinWidth="760" MinHeight="460" WindowStartupLocation="CenterScreen" DragDrop.AllowDrop="True"
+        WindowDecorations="BorderOnly" ExtendClientAreaToDecorationsHint="True" Padding="{Binding $self.OffScreenMargin}">
+  <DockPanel>
+  <!-- The roles let Windows treat these as a real title bar: dragging, snapping, double click and the right-click menu. -->
+  <Grid Name="TitleBar" DockPanel.Dock="Top" Height="36" ColumnDefinitions="*,Auto" Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar">
+    <StackPanel Orientation="Horizontal" Spacing="10" Margin="16,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
+      <Image Source="/holster.ico" Width="16" Height="16" />
+      <TextBlock Classes="name small" Text="Holster" />
+    </StackPanel>
+    <StackPanel Grid.Column="1" Orientation="Horizontal">
+      <Button Name="MinimizeButton" Classes="caption" Focusable="False" AutomationProperties.Name="Minimize" WindowDecorationProperties.ElementRole="MinimizeButton">
+        <Path Data="M0,5 H10" />
+      </Button>
+      <Button Name="MaximizeButton" Classes="caption" Focusable="False" AutomationProperties.Name="Maximize" WindowDecorationProperties.ElementRole="MaximizeButton">
+        <Path Name="MaximizeIcon" Data="M0.5,0.5 H9.5 V9.5 H0.5 Z" />
+      </Button>
+      <Button Name="CloseButton" Classes="caption close" Focusable="False" AutomationProperties.Name="Close window" WindowDecorationProperties.ElementRole="CloseButton">
+        <Path Data="M0.5,0.5 L9.5,9.5 M9.5,0.5 L0.5,9.5" />
+      </Button>
+    </StackPanel>
+  </Grid>
   <Panel>
     <Grid ColumnDefinitions="228,*" IsEnabled="{Binding Question, Converter={x:Static ObjectConverters.IsNull}}">
-      <DockPanel Margin="6,14,10,14">
-        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="10,6,8,14">
-          <Image Source="/holster.ico" Width="18" Height="18" />
-          <TextBlock Classes="name" Text="Holster" />
-        </StackPanel>
+      <DockPanel Margin="6,4,10,14">
         <Button DockPanel.Dock="Bottom" Classes="quiet" Content="Add a game folder" HorizontalAlignment="Left" Click="OnPickFolder" />
         <ListBox Classes="nav" ItemsSource="{Binding Places}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Copies of the game">
           <ListBox.ItemTemplate>
@@ -21,7 +37,7 @@
         </ListBox>
       </DockPanel>
 
-      <Border Grid.Column="1" Margin="0,8,0,8" Background="{StaticResource Page}" BorderBrush="{StaticResource Line}"
+      <Border Grid.Column="1" Margin="0,0,0,8" Background="{StaticResource Page}" BorderBrush="{StaticResource Line}"
               BorderThickness="1,1,0,1" CornerRadius="10,0,0,10" ClipToBounds="True">
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
           <StackPanel MaxWidth="920" Margin="40,40,40,80">
@@ -131,4 +147,5 @@
       </Border>
     </Border>
   </Panel>
+  </DockPanel>
 </Window>

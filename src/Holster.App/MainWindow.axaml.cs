@@ -1,7 +1,9 @@
-using System.Runtime.InteropServices;
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 
@@ -16,8 +18,10 @@ sealed partial class MainWindow : Window
     public MainWindow(MainModel model)
     {
         InitializeComponent();
-        DarkTitleBar();
         DataContext = _model = model;
+        MinimizeButton.Click += (_, _) => WindowState = WindowState.Minimized;
+        MaximizeButton.Click += (_, _) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        CloseButton.Click += (_, _) => Close();
 
         AddHandler(DragDrop.DragOverEvent, (_, e) =>
         {
@@ -51,16 +55,14 @@ sealed partial class MainWindow : Window
         e.Handled = true;
     }
 
-    /// <summary>Windows 10 leaves the title bar of a dark window white.</summary>
-    void DarkTitleBar()
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
-        if (!OperatingSystem.IsWindows() || TryGetPlatformHandle() is not { HandleDescriptor: "HWND" } window) return;
-        var on = 1;
-        _ = DwmSetWindowAttribute(window.Handle, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, ref on, sizeof(int));
+        base.OnPropertyChanged(change);
+        if (change.Property != WindowStateProperty || MaximizeIcon == null) return;
+        var full = WindowState == WindowState.Maximized;
+        MaximizeIcon.Data = Geometry.Parse(full ? "M0.5,2.5 H7.5 V9.5 H0.5 Z M2.5,2.5 V0.5 H9.5 V7.5 H7.5" : "M0.5,0.5 H9.5 V9.5 H0.5 Z");
+        AutomationProperties.SetName(MaximizeButton, full ? "Restore" : "Maximize");
     }
-
-    [DllImport("dwmapi.dll")]
-    static extern int DwmSetWindowAttribute(nint window, int attribute, ref int value, int size);
 
     static List<string> Dropped(DragEventArgs e) =>
         (e.DataTransfer.TryGetFiles() ?? []).Select(f => f.TryGetLocalPath()).OfType<string>()

@@ -103,6 +103,32 @@
   <Style Selector="Button.quiet:disabled /template/ Border#face"><Setter Property="BoxShadow" Value="none" /></Style>
   <Style Selector="Button:focus-visible /template/ Border#face"><Setter Property="BoxShadow" Value="0 0 0 2 #161616, 0 0 0 4 #aac2ff" /></Style>
 
+  <Style Selector="Button.caption">
+    <Setter Property="Width" Value="46" />
+    <Setter Property="Height" Value="36" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{StaticResource Dim}" />
+    <Setter Property="Cursor" Value="Arrow" />
+    <Setter Property="Transitions" Value="{x:Null}" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{TemplateBinding Background}">
+          <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Button.caption Path">
+    <Setter Property="Width" Value="10" />
+    <Setter Property="Height" Value="10" />
+    <Setter Property="StrokeThickness" Value="1" />
+    <Setter Property="Stroke" Value="{Binding $parent[Button].Foreground}" />
+  </Style>
+  <Style Selector="Button.caption:pointerover"><Setter Property="Background" Value="#1f1f1f" /><Setter Property="Foreground" Value="{StaticResource Strong}" /></Style>
+  <Style Selector="Button.caption:pressed"><Setter Property="Background" Value="#2a2a2a" /><Setter Property="RenderTransform" Value="{x:Null}" /></Style>
+  <Style Selector="Button.close:pointerover"><Setter Property="Background" Value="#c42b1c" /></Style>
+  <Style Selector="Button.close:pressed"><Setter Property="Background" Value="#a3261a" /></Style>
+
   <Style Selector="ToggleButton.switch">
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="FocusAdorner" Value="{x:Null}" />
