@@ -18,6 +18,9 @@ public sealed class HostingTests
         Assert.False(Allows("Action=Allow|Active=TRUE|Dir=In|Protocol=6|LPort=7777"));
         Assert.False(Allows(@"Action=Allow|Active=TRUE|Dir=In|Protocol=17|App=C:\other.exe"));
         Assert.False(Allows("Action=Allow|Active=TRUE|Dir=In|Protocol=17|LPort=7777|RA4=LocalSubnet"));
+        Assert.False(Allows("Action=Allow|Active=TRUE|Dir=In|Profile=Domain|Profile=Private|LA6=fd7a::1"));   // Tailscale's own
+        Assert.False(Allows("Action=Allow|Active=TRUE|Dir=In|Protocol=17|Profile=Private|LPort=7777"));
+        Assert.True(Allows("Action=Allow|Active=TRUE|Dir=In|Protocol=17|Profile=Private|Profile=Public|LPort=7777"));
         // A block wins, whatever the order.
         Assert.False(Allows(@"Action=Block|Active=TRUE|Dir=In|Protocol=17|App=C:\V\venture-runtime.exe", "Action=Allow|Active=TRUE|Dir=In|Protocol=17|LPort=7777"));
     }

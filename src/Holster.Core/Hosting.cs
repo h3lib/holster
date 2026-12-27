@@ -55,6 +55,8 @@ public static class Hosting
             if (key.GetValue(name) is string rule) yield return rule;
     }
 
+    static readonly string[] General = ["Action", "Active", "Dir", "Protocol", "LPort", "LPort2_10", "App", "Profile", "Name", "Desc", "EmbedCtxt", "Edge", "Defer"];
+
     /// <param name="rules">As Windows keeps them: v2.30|Action=Allow|Active=TRUE|Dir=In|Protocol=17|LPort=7777|App=C:\...|Name=...|</param>
     internal static bool Allows(IEnumerable<string> rules, string program, int port)
     {
@@ -67,13 +69,11 @@ public static class Hosting
             if (parts["App"].Any(a => !Environment.ExpandEnvironmentVariables(a).Equals(program, StringComparison.OrdinalIgnoreCase))) continue;
             var ports = parts["LPort"].Concat(parts["LPort2_10"]).ToList();
             if (ports.Count > 0 && !ports.Any(p => Covers(p, port))) continue;
-            // One that is only for some addresses or services says nothing about a friend.
-            if (Is("Action", "Block")) { if (!Limited()) return false; }   // a block counts more than any permission
-            else if (!Limited()) allowed = true;
-
-            bool Limited() => parts.Any(p => p.Key.StartsWith("RA4", StringComparison.OrdinalIgnoreCase) || p.Key.StartsWith("LA4", StringComparison.OrdinalIgnoreCase)
-                || p.Key.Equals("Svc", StringComparison.OrdinalIgnoreCase) || p.Key.Equals("RPort", StringComparison.OrdinalIgnoreCase)
-                || p.Key.Equals("AppPkgId", StringComparison.OrdinalIgnoreCase));
+            // Anything else in it, such as an address or a service, makes it a rule for something narrower.
+            if (parts.Any(p => !General.Contains(p.Key, StringComparer.OrdinalIgnoreCase))) continue;
+            if (Is("Action", "Block")) return false;   // counts more than any permission
+            // Without knowing which kind of network this is, only one for both kinds is enough.
+            if (!parts["Profile"].Any() || Is("Profile", "Private") && Is("Profile", "Public")) allowed = true;
         }
         return allowed;
 
