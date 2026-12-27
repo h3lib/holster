@@ -1,0 +1,134 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="using:Holster.Ui"
+        x:Class="Holster.Ui.MainWindow" x:DataType="ui:MainModel" Title="Holster" Icon="/holster.ico"
+        Width="1000" Height="720" MinWidth="760" MinHeight="460" WindowStartupLocation="CenterScreen" DragDrop.AllowDrop="True">
+  <Panel>
+    <Grid ColumnDefinitions="228,*" IsEnabled="{Binding Question, Converter={x:Static ObjectConverters.IsNull}}">
+      <DockPanel Margin="6,14,10,14">
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="10,6,8,14">
+          <Image Source="/holster.ico" Width="18" Height="18" />
+          <TextBlock Classes="name" Text="Holster" />
+        </StackPanel>
+        <Button DockPanel.Dock="Bottom" Classes="quiet" Content="Add a game folder" HorizontalAlignment="Left" Click="OnPickFolder" />
+        <ListBox Classes="nav" ItemsSource="{Binding Places}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Copies of the game">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="ui:PlaceModel">
+              <StackPanel ToolTip.Tip="{Binding Tip}" Background="Transparent">
+                <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                <TextBlock Classes="dim small" Text="{Binding Note}" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+
+      <Border Grid.Column="1" Margin="0,8,0,8" Background="{StaticResource Page}" BorderBrush="{StaticResource Line}"
+              BorderThickness="1,1,0,1" CornerRadius="10,0,0,10" ClipToBounds="True">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel MaxWidth="920" Margin="40,40,40,80">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Margin="0,0,24,0">
+                <TextBlock Classes="title" Text="{Binding Title}" AutomationProperties.HeadingLevel="1" />
+                <TextBlock Classes="dim" Margin="0,4,0,0" Text="{Binding Subtitle}" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top" IsVisible="{Binding HasData}">
+                <Button Content="Undo" Command="{Binding UndoLast}" IsEnabled="{Binding CanUndo}" ToolTip.Tip="{Binding UndoTip}" ToolTip.ShowOnDisabled="True" />
+                <Button Classes="primary" Content="Add mod" Click="OnAdd" IsEnabled="{Binding CanChange}" />
+              </StackPanel>
+            </Grid>
+
+            <Border Classes="card" Margin="0,24,0,0" Padding="16,12,8,12" IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <Grid ColumnDefinitions="*,Auto">
+                <SelectableTextBlock Classes="bad" Text="{Binding Notice}" Foreground="{StaticResource Red}" TextWrapping="Wrap" LineHeight="21"
+                                     VerticalAlignment="Center" AutomationProperties.LiveSetting="Assertive" />
+                <Button Grid.Column="1" Classes="quiet" Content="Close" Command="{Binding CloseNotice}" VerticalAlignment="Top" />
+              </Grid>
+            </Border>
+
+            <Button Margin="0,24,0,0" HorizontalAlignment="Left" Classes="primary" Content="Pick the folder" Click="OnPickFolder" IsVisible="{Binding NothingFound}" />
+
+            <Border Classes="card" Margin="0,28,0,0" Padding="24,0" ClipToBounds="True" IsVisible="{Binding HasMods}">
+              <!-- The last line falls outside the card. -->
+              <ItemsControl ItemsSource="{Binding Mods}" Margin="0,0,0,-2">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="ui:ModModel">
+                    <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="0,14">
+                      <Grid ColumnDefinitions="*,Auto,Auto">
+                        <StackPanel Margin="0,0,24,0" VerticalAlignment="Center">
+                          <Grid ColumnDefinitions="Auto,Auto,*">
+                            <TextBlock Classes="name" Text="{Binding Title}" MaxWidth="300" />
+                            <Border Grid.Column="1" Classes="badge" Margin="8,0" IsVisible="{Binding Version, Converter={x:Static ObjectConverters.IsNotNull}}">
+                              <TextBlock Text="{Binding Version}" />
+                            </Border>
+                            <TextBlock Grid.Column="2" Classes="dim small" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding Author}" />
+                          </Grid>
+                          <TextBlock Classes="dim small" Margin="0,3,0,0" MaxLines="2" TextTrimming="WordEllipsis" Text="{Binding Description}"
+                                     ToolTip.Tip="{Binding Description}" IsVisible="{Binding Description, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                          <TextBlock Classes="bad small" Margin="0,6,0,0" Text="{Binding Problem}" IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,12,0"
+                                    IsEnabled="{Binding $parent[Window].((ui:MainModel)DataContext).CanChange}">
+                          <Button Content="Repair" Command="{Binding Repair}" IsVisible="{Binding CanRepair}" />
+                          <Button Classes="quiet" Content="Remove" Command="{Binding Remove}" AutomationProperties.Name="{Binding RemoveName}" />
+                        </StackPanel>
+                        <ToggleButton Grid.Column="2" Classes="switch" VerticalAlignment="Center" IsChecked="{Binding IsOn}" IsVisible="{Binding CanSwitch}"
+                                      IsEnabled="{Binding $parent[Window].((ui:MainModel)DataContext).CanChange}" AutomationProperties.Name="{Binding Title}" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Border>
+
+            <Border Classes="card" Margin="0,16,0,0" Padding="24,18" IsVisible="{Binding HasLoose}">
+              <StackPanel>
+                <TextBlock Classes="heading" Text="Files that belong to no mod" />
+                <TextBlock Classes="dim small" Margin="0,3,0,10" Text="The game loads these too, but nothing says which mod they are from. Holster leaves them alone." />
+                <ItemsControl ItemsSource="{Binding LooseFiles}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <SelectableTextBlock Text="{Binding}" FontFamily="Consolas" FontSize="12.5" TextWrapping="Wrap" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+
+            <TextBlock Classes="dim small" Margin="0,16,0,0" Text="You can also drop .qmod files anywhere in this window." IsVisible="{Binding HasData}" />
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+
+    <Border Name="DropHint" Background="#b3000000" IsVisible="False" IsHitTestVisible="False">
+      <TextBlock Classes="title" Text="Drop to install" HorizontalAlignment="Center" VerticalAlignment="Center" />
+    </Border>
+
+    <Border Name="ToastBox" Background="{StaticResource Inset}" BorderBrush="{StaticResource LineStrong}" BorderThickness="1" CornerRadius="8" Padding="16,6,8,6"
+            BoxShadow="0 8 24 0 #73000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="248,0,20,24"
+            IsVisible="{Binding Toast, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <Grid ColumnDefinitions="*,Auto" MinHeight="31">
+        <TextBlock Foreground="{StaticResource Strong}" Text="{Binding Toast}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" AutomationProperties.LiveSetting="Polite" />
+        <Button Grid.Column="1" Classes="quiet" Content="Undo" Command="{Binding UndoLast}" IsVisible="{Binding ToastUndo}" />
+      </Grid>
+    </Border>
+
+    <Border Name="Scrim" Background="#99000000" IsVisible="{Binding Question, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <Border Background="{StaticResource Card}" BorderBrush="{StaticResource LineStrong}" BorderThickness="1" CornerRadius="10" Padding="24" MaxWidth="440" Margin="24"
+              BoxShadow="0 16 48 0 #80000000" HorizontalAlignment="Center" VerticalAlignment="Center" DataContext="{Binding Question}" x:DataType="ui:Question"
+              KeyboardNavigation.TabNavigation="Cycle">
+        <StackPanel>
+          <TextBlock Classes="heading" Text="{Binding Title}" />
+          <ItemsControl ItemsSource="{Binding Lines}" Margin="0,8,0,0">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String"><TextBlock Classes="dim" Margin="0,4,0,0" Text="{Binding}" /></DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,20,0,0">
+            <Button Name="CancelButton" Content="Cancel" Command="{Binding Cancel}" />
+            <Button Classes="primary" Content="{Binding Yes}" Command="{Binding Accept}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+  </Panel>
+</Window>

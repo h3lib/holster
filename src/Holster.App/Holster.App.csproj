@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>Holster</AssemblyName>
+    <RootNamespace>Holster.Ui</RootNamespace>
+    <ApplicationIcon>holster.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="holster.ico" />
+    <InternalsVisibleTo Include="Holster.Tests" />
+    <ProjectReference Include="..\Holster.Core\Holster.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Simple" Version="12.2.2" />
+  </ItemGroup>
+  <!-- 100 MB of debug files of the drawing libraries -->
+  <Target Name="NoDebugFiles" AfterTargets="Publish">
+    <ItemGroup><DebugFile Include="$(PublishDir)lib*.pdb" /></ItemGroup>
+    <Delete Files="@(DebugFile)" />
+  </Target>
+</Project>

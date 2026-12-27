@@ -2,7 +2,7 @@
 
 An open source mod manager for H3VR2 on PC, played through Venture. MIT licence. Not affiliated with the game's developers or Venture.
 
-**So far there is only the core and a command line.** It doesn't have a window yet, and it can't put the mod loader into the game.
+**It can't put the mod loader into the game yet.** A copy of the game that already has one is needed.
 
 ## What it does
 
@@ -15,13 +15,24 @@ An open source mod manager for H3VR2 on PC, played through Venture. MIT licence.
 
 ## Use
 
+Start `Holster.exe`. Pick a copy of the game on the left. Add mods with the button or drop `.qmod` files into the window; Ctrl+Z undoes.
+
+To build it (needs the .NET 10 SDK and Visual Studio's C++ build tools), into the folder `out`:
+
+```powershell
+dotnet publish src/Holster.App -c Release -r win-x64 -o out
+```
+
+`Holster.exe --venture <folder>` works on a copy of Venture's data folder. There is a command line too:
+
 ```powershell
 dotnet run --project src/Holster.Cli -- list
 dotnet run --project src/Holster.Cli -- install mymod.qmod --data com.rustltd.h3vr2@200596-29264862279860745
 dotnet run --project src/Holster.Cli -- undo --data com.rustltd.h3vr2@200596-29264862279860745
 ```
 
-`--data` is needed only if there is more than one data folder. The tests run with `dotnet test`, on made-up game folders.
+`--data` is needed only if there is more than one data folder. The tests run with `dotnet test`, on made-up game folders. They also
+click through the real window without a screen; with `HOLSTER_SHOTS` set to a folder, they put pictures of it there.
 
 ## Where things are
 
@@ -31,6 +42,8 @@ dotnet run --project src/Holster.Cli -- undo --data com.rustltd.h3vr2@200596-292
 | `src/Holster.Core/ModPackage.cs`, `Manifest.cs` | read and check a `.qmod` |
 | `src/Holster.Core/ModStore.cs` | the mods in one data folder: list, check, install, switch, remove |
 | `src/Holster.Core/History.cs` | changes files all or nothing, and undoes it |
+| `src/Holster.App/MainModel.cs` | what the window shows and does |
+| `src/Holster.App/MainWindow.axaml`, `Style.axaml` | how it looks (Avalonia) |
 | `src/Holster.Cli` | the command line |
 
 What is known about the folders, seen with Venture 0.2.5 and the H3MP2 loader 0.3.0:

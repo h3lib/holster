@@ -1,0 +1,209 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Layers of charcoal: the closer something is, the lighter. Colour only says how something is. -->
+  <Styles.Resources>
+    <SolidColorBrush x:Key="Side" Color="#080808" />
+    <SolidColorBrush x:Key="Page" Color="#161616" />
+    <SolidColorBrush x:Key="Card" Color="#242424" />
+    <SolidColorBrush x:Key="Inset" Color="#2e2e2e" />
+    <SolidColorBrush x:Key="Line" Color="#17ffffff" />
+    <SolidColorBrush x:Key="LineStrong" Color="#21ffffff" />
+    <SolidColorBrush x:Key="Strong" Color="#ffffff" />
+    <SolidColorBrush x:Key="Text" Color="#ededed" />
+    <SolidColorBrush x:Key="Dim" Color="#a6a6a6" />
+    <SolidColorBrush x:Key="Faint" Color="#8f8f8f" />
+    <SolidColorBrush x:Key="Red" Color="#ff9089" />
+    <SolidColorBrush x:Key="Focus" Color="#aac2ff" />
+  </Styles.Resources>
+
+  <Style Selector="Window">
+    <Setter Property="Background" Value="{StaticResource Side}" />
+    <Setter Property="Foreground" Value="{StaticResource Text}" />
+    <Setter Property="FontFamily" Value="fonts:Inter#Inter, Segoe UI" />
+    <Setter Property="FontSize" Value="14" />
+  </Style>
+  <Style Selector="TextBlock">
+    <Setter Property="LineHeight" Value="21" />
+  </Style>
+  <Style Selector="TextBlock.title">
+    <Setter Property="FontSize" Value="22" />
+    <Setter Property="LineHeight" Value="28" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="LetterSpacing" Value="-0.2" />
+    <Setter Property="Foreground" Value="{StaticResource Strong}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="TextBlock.heading">
+    <Setter Property="FontSize" Value="16" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Foreground" Value="{StaticResource Strong}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="TextBlock.name">
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Foreground" Value="{StaticResource Strong}" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+  <Style Selector="TextBlock.dim">
+    <Setter Property="Foreground" Value="{StaticResource Dim}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="TextBlock.small">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="LineHeight" Value="19" />
+  </Style>
+  <Style Selector="TextBlock.bad">
+    <Setter Property="Foreground" Value="{StaticResource Red}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+
+  <!-- Buttons: bevelled, and one light one in a view -->
+  <Style Selector="Button">
+    <Setter Property="Height" Value="31" />
+    <Setter Property="Padding" Value="12,0" />
+    <Setter Property="Background" Value="{StaticResource Card}" />
+    <Setter Property="Foreground" Value="{StaticResource Strong}" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="ClipToBounds" Value="False" />
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="face" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}"
+                BoxShadow="inset 0 1 0 0 #525252, inset 0 0 0 1 #333333, 0 1 2 0 #8c000000">
+          <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                            HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+    <Setter Property="Transitions">
+      <Transitions>
+        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.15" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Button:pointerover"><Setter Property="Background" Value="#2b2b2b" /></Style>
+  <Style Selector="Button:pressed">
+    <Setter Property="Background" Value="#1d1d1d" />
+    <Setter Property="RenderTransform" Value="scale(0.97)" />
+  </Style>
+  <Style Selector="Button:pressed /template/ Border#face"><Setter Property="BoxShadow" Value="inset 0 0 0 1 #333333" /></Style>
+  <Style Selector="Button.primary"><Setter Property="Background" Value="#dcdcdc" /><Setter Property="Foreground" Value="#161616" /></Style>
+  <Style Selector="Button.primary /template/ Border#face"><Setter Property="BoxShadow" Value="inset 0 1 0 0 #ffffff, 0 1 2 0 #8c000000" /></Style>
+  <Style Selector="Button.primary:pointerover"><Setter Property="Background" Value="#ffffff" /></Style>
+  <Style Selector="Button.primary:pressed"><Setter Property="Background" Value="#c4c4c4" /></Style>
+  <Style Selector="Button.quiet"><Setter Property="Background" Value="Transparent" /><Setter Property="Foreground" Value="{StaticResource Dim}" /></Style>
+  <Style Selector="Button.quiet /template/ Border#face"><Setter Property="BoxShadow" Value="none" /></Style>
+  <Style Selector="Button.quiet:pointerover"><Setter Property="Background" Value="#14ffffff" /><Setter Property="Foreground" Value="{StaticResource Strong}" /></Style>
+  <Style Selector="Button:disabled">
+    <Setter Property="Background" Value="#1b1b1b" />
+    <Setter Property="Foreground" Value="#6a6a6a" />
+  </Style>
+  <Style Selector="Button:disabled /template/ Border#face"><Setter Property="BoxShadow" Value="inset 0 0 0 1 #272727" /></Style>
+  <Style Selector="Button.quiet:disabled"><Setter Property="Background" Value="Transparent" /></Style>
+  <Style Selector="Button.quiet:disabled /template/ Border#face"><Setter Property="BoxShadow" Value="none" /></Style>
+  <Style Selector="Button:focus-visible /template/ Border#face"><Setter Property="BoxShadow" Value="0 0 0 2 #161616, 0 0 0 4 #aac2ff" /></Style>
+
+  <Style Selector="ToggleButton.switch">
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Panel Background="Transparent" Width="44" Height="36">
+          <Border Name="track" Width="36" Height="20" CornerRadius="10" Background="#4a4a4a">
+            <Border.Transitions>
+              <Transitions><BrushTransition Property="Background" Duration="0:0:0.15" /></Transitions>
+            </Border.Transitions>
+            <Border Name="thumb" Width="14" Height="14" CornerRadius="7" Background="White" HorizontalAlignment="Left" Margin="3,0" RenderTransform="translateX(0px)">
+              <Border.Transitions>
+                <Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.15" Easing="CubicEaseInOut" /></Transitions>
+              </Border.Transitions>
+            </Border>
+          </Border>
+        </Panel>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="ToggleButton.switch:checked /template/ Border#track"><Setter Property="Background" Value="#3f9d5a" /></Style>
+  <Style Selector="ToggleButton.switch:checked /template/ Border#thumb"><Setter Property="RenderTransform" Value="translateX(16px)" /></Style>
+  <Style Selector="ToggleButton.switch:disabled"><Setter Property="Opacity" Value="0.45" /></Style>
+  <Style Selector="ToggleButton.switch:focus-visible /template/ Border#track"><Setter Property="BoxShadow" Value="0 0 0 2 #242424, 0 0 0 4 #aac2ff" /></Style>
+
+  <Style Selector="ListBox.nav">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+  <Style Selector="ListBox.nav ListBoxItem">
+    <Setter Property="Foreground" Value="#d0d0d0" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="face" Background="Transparent" CornerRadius="6" Padding="10,7">
+          <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="ListBox.nav ListBoxItem /template/ ContentPresenter"><Setter Property="Background" Value="Transparent" /></Style>
+  <Style Selector="ListBox.nav ListBoxItem:selected /template/ ContentPresenter"><Setter Property="Background" Value="Transparent" /></Style>
+  <Style Selector="ListBox.nav ListBoxItem:pointerover /template/ Border#face"><Setter Property="Background" Value="#151515" /></Style>
+  <Style Selector="ListBox.nav ListBoxItem:selected"><Setter Property="Foreground" Value="{StaticResource Strong}" /></Style>
+  <Style Selector="ListBox.nav ListBoxItem:selected /template/ Border#face">
+    <Setter Property="Background" Value="#212121" />
+    <Setter Property="BoxShadow" Value="inset 0 0 0 1 #242424" />
+  </Style>
+  <Style Selector="ListBox.nav ListBoxItem:focus-visible /template/ Border#face"><Setter Property="BoxShadow" Value="inset 0 0 0 2 #aac2ff" /></Style>
+
+  <Style Selector="Border.card">
+    <Setter Property="Background" Value="{StaticResource Card}" />
+    <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+  <Style Selector="Border.badge">
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="Padding" Value="7,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Background" Value="#333333" />
+    <Setter Property="BoxShadow" Value="inset 0 0 0 1 #3e3e3e" />
+  </Style>
+  <Style Selector="Border.badge > TextBlock">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="LineHeight" Value="18" />
+    <Setter Property="Foreground" Value="#b4b4b4" />
+  </Style>
+
+  <Style Selector="ScrollBar:vertical">
+    <Setter Property="Width" Value="12" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Track Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}"
+               Value="{TemplateBinding Value, Mode=TwoWay}" ViewportSize="{TemplateBinding ViewportSize}">
+          <Track.DecreaseButton><RepeatButton Name="PART_PageUpButton" Classes="page" Focusable="False" /></Track.DecreaseButton>
+          <Track.IncreaseButton><RepeatButton Name="PART_PageDownButton" Classes="page" Focusable="False" /></Track.IncreaseButton>
+          <Thumb Name="thumb" MinHeight="32">
+            <Thumb.Template>
+              <ControlTemplate><Border Background="Transparent"><Border Width="6" CornerRadius="3" Background="{TemplateBinding Background}" /></Border></ControlTemplate>
+            </Thumb.Template>
+          </Thumb>
+        </Track>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="ScrollBar /template/ Thumb#thumb"><Setter Property="Background" Value="#3a3a3a" /></Style>
+  <Style Selector="ScrollBar /template/ Thumb#thumb:pointerover"><Setter Property="Background" Value="#5c5c5c" /></Style>
+  <Style Selector="RepeatButton.page">
+    <Setter Property="Template"><ControlTemplate><Border Background="Transparent" /></ControlTemplate></Setter>
+  </Style>
+
+  <Style Selector="ToolTip">
+    <Setter Property="Background" Value="{StaticResource Inset}" />
+    <Setter Property="Foreground" Value="{StaticResource Text}" />
+    <Setter Property="BorderBrush" Value="{StaticResource LineStrong}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="MaxWidth" Value="420" />
+  </Style>
+</Styles>

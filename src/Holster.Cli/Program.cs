@@ -98,7 +98,7 @@ static void Mods(DataFolder d)
     var list = new ModStore(d, ModStore.DefaultHistory(d)).List();
     if (list.Mods.Count == 0) Console.WriteLine("    no mods");
     foreach (var m in list.Mods)
-        Console.WriteLine($"    {m.State.ToString().ToLowerInvariant(),-7}{m.Manifest?.Title ?? m.Id} {m.Manifest?.Version}{(m.Problem == null ? "" : $"\n           {m.Problem}")}");
+        Console.WriteLine($"    {m.State.ToString().ToLowerInvariant(),-7}{m.Manifest?.Title ?? m.Id} {m.Manifest?.Version}{(m.Problem == null ? "" : $"\n           {m.Problem}{(m.Manifest == null ? "" : $" \"holster on {m.Id}\" repairs it.")}")}");
     foreach (var f in list.LooseFiles) Console.WriteLine($"    loaded, but belongs to no mod: {f}");
 }
 

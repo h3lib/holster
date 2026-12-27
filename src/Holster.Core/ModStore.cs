@@ -39,7 +39,7 @@ public sealed class ModStore
             $"{data.Name}-{Convert.ToHexStringLower(place)[..8]}");
     }
 
-    static bool GameIsRunning()
+    public static bool GameIsRunning()
     {
         var found = Process.GetProcessesByName("venture-runtime");
         foreach (var p in found) p.Dispose();
@@ -225,11 +225,11 @@ public sealed class ModStore
 
         missing.AddRange(libraries.Except(own).Where(f => !File.Exists(Full(ModFolder.Live(f.Folder, f.Name)))));
         if (missing.Count > 0)
-            return new InstalledMod(id, m, ModState.Broken, $"{string.Join(", ", missing.Select(f => f.Name))} is missing. Switch the mod on again to put it back.");
+            return new InstalledMod(id, m, ModState.Broken, $"{string.Join(", ", missing.Select(f => f.Name))} is missing.");
         var different = own.FirstOrDefault(f => Bytes(ModFolder.Kept(id, f.Name)) is { } kept
             && !kept.AsSpan().SequenceEqual(Bytes(ModFolder.Live(f.Folder, f.Name))));
         return different.Name == null ? new InstalledMod(id, m, ModState.On, null)
-            : new InstalledMod(id, m, ModState.Broken, $"The game loads a different build of {different.Name}. Switch the mod on again to put the installed one back.");
+            : new InstalledMod(id, m, ModState.Broken, $"The game loads a different build of {different.Name} than the installed one.");
     }
 
     /// <summary>state.json with one mod changed, or taken out if on is null. H3VR2 Mod Manager keeps this file too.</summary>

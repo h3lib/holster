@@ -54,6 +54,15 @@ public static class Venture
             data.Except(games.SelectMany(g => g.Data)).ToList(), problems);
     }
 
+    /// <summary>The library a picked folder is in: itself, or up to two above it. Null if the game isn't there.</summary>
+    public static string? LibraryOf(string folder)
+    {
+        string? at = Path.TrimEndingDirectorySeparator(folder);
+        for (var i = 0; i < 3 && at != null; i++, at = Path.GetDirectoryName(at))
+            if (Directory.Exists(Path.Combine(at, ModFolder.Package))) return at;
+        return null;
+    }
+
     static IEnumerable<string> Libraries(string root, List<string> problems)
     {
         var found = new List<string> { Path.Combine(root, "games") };

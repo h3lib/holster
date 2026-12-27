@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Holster.App/Holster.App.csproj" />
     <Project Path="src/Holster.Cli/Holster.Cli.csproj" />
     <Project Path="src/Holster.Core/Holster.Core.csproj" />
   </Folder>
