@@ -4,15 +4,19 @@ using Avalonia.Threading;
 namespace Holster.Ui;
 
 /// <summary>Where things are. Tests and trials put them elsewhere.</summary>
-sealed record Setup(string VentureRoot, Func<DataFolder, string> History, string SettingsFile, Func<bool> GameRuns)
+sealed record Setup(string VentureRoot, Func<DataFolder, string> History, string SettingsFile, Func<bool> GameRuns, Machine Machine)
 {
     public static Setup Real(string ventureRoot) => new(ventureRoot, ModStore.DefaultHistory, Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Holster", "settings.json"), ModStore.GameIsRunning);
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Holster", "settings.json"), ModStore.GameIsRunning, Machine.Real);
 }
 
 /// <summary>Everything the window shows and does. Used from the window's thread only; the files are handled on others.</summary>
 sealed class MainModel : Observable
 {
+    /// <summary>The mod with a tab of its own.</summary>
+    const string Together = "h3mp2";
+    const int MultiplayerTab = 1;
+
     readonly Setup _setup;
     readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(6) };
     readonly List<string> _libraries;
@@ -76,6 +80,7 @@ sealed class MainModel : Observable
             Page?.Settle();
             (Notice, Toast, Page) = (null, null, null);
             Show();
+            if (OnMultiplayer) OpenMultiplayer();
         }
     }
 
@@ -95,6 +100,7 @@ sealed class MainModel : Observable
             Set(ref _tab, value);
             (Notice, Toast, Page) = (null, null, null);
             Show();
+            if (OnMultiplayer) OpenMultiplayer();
         }
     }
 
@@ -109,14 +115,17 @@ sealed class MainModel : Observable
     public bool HasMods => OnMods && Mods.Count > 0;
     public bool HasLoose => OnMods && LooseFiles.Count > 0;
     public bool HasStray => OnMods && StraySettings.Count > 0;
-    public bool HasTabs => HasData && Page == null;
+    public bool HasTabs => HasData && (Page == null || OnMultiplayer);
     public bool OnPage => Page != null;
+    public bool HasBack => OnPage && !HasTabs;
+    public bool HasMultiplayer => Mods.Any(m => m.Id == Together);
+    public bool OnMultiplayer => HasData && Tab == MultiplayerTab;
     public bool HasQuestion => Question != null;
     public bool OnMods => HasTabs && Tab == 0;
-    public bool OnProfiles => HasTabs && Tab == 1;
-    public bool OnSaves => HasTabs && Tab == 2;
-    public bool OnHistory => HasTabs && Tab == 3;
-    public bool OnHelp => HasTabs && Tab == 4;
+    public bool OnProfiles => HasTabs && Tab == 2;
+    public bool OnSaves => HasTabs && Tab == 3;
+    public bool OnHistory => HasTabs && Tab == 4;
+    public bool OnHelp => HasTabs && Tab == 5;
     public bool ShowsUndo => OnMods || OnHistory || OnPage;
     public bool HasProfiles => Profiles.Count > 0;
     public bool HasBackups => Backups.Count > 0;
@@ -168,6 +177,7 @@ sealed class MainModel : Observable
     public async void CheckGame()
     {
         var runs = _setup.GameRuns();
+        if (Page?.Multiplayer is { } together) _ = together.Poll();
         if (runs == GameRuns) return;
         GameRuns = runs;
         Show();
@@ -295,9 +305,26 @@ sealed class MainModel : Observable
 
     async void Open(ModModel mod)
     {
+        if (mod.Id == Together) { Tab = MultiplayerTab; return; }
+        await OpenMod(mod, null);
+    }
+
+    async void OpenMultiplayer()
+    {
+        if (Mods.FirstOrDefault(m => m.Id == Together) is not { } mod) return;
+        await OpenMod(mod, new Multiplayer(_setup.Machine, _setup.VentureRoot, () => GameRuns, Selected?.Game, n => Notice = n, ShowHeadline));
+    }
+
+    void ShowHeadline()
+    {
+        if (OnMultiplayer && Page?.Multiplayer is { } together) (Title, Subtitle) = together.Headline();
+    }
+
+    async Task OpenMod(ModModel mod, Multiplayer? multiplayer)
+    {
         if (Selected?.Data is not { } data || !_contents.TryGetValue(data.Folder, out var c)) return;
         var files = c.Settings.Where(f => f.ModId == mod.Id).ToList();
-        await OpenPage(() => new ModPage(mod.Id, mod.Title, mod.Version, mod.Description, files, Store(data).Versions(mod.Id), WriteSetting, n => Notice = n, GoBack));
+        await OpenPage(() => new ModPage(mod.Id, mod.Title, mod.Version, mod.Description, files, Store(data).Versions(mod.Id), WriteSetting, n => Notice = n, GoBack, multiplayer));
     }
 
     async void OpenStray(SettingsFile file) =>
@@ -306,9 +333,11 @@ sealed class MainModel : Observable
     async Task OpenPage(Func<ModPage> make)
     {
         (Notice, Toast) = (null, null);
+        var (place, tab) = (Selected, Tab);
         try
         {
             var page = await Task.Run(make);
+            if (place != Selected || tab != Tab) return;   // the user went on
             page.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ModPage.Undoes)) { Raise(nameof(CanUndo)); Raise(nameof(UndoTip)); } };
             Page = page;
         }
@@ -329,7 +358,10 @@ sealed class MainModel : Observable
     {
         if (!CanChange) { Notice = "Close H3VR2 first."; return; }
         await Add([version.File]);
-        if (Page?.Id is { } id && Mods.FirstOrDefault(m => m.Id == id) is { } mod) Open(mod);
+        if (Page?.Id is { } id && Mods.FirstOrDefault(m => m.Id == id) is { } mod)
+        {
+            if (id == Together) OpenMultiplayer(); else Open(mod);
+        }
     }
 
     async Task KeepProfile(string name)
@@ -451,6 +483,7 @@ sealed class MainModel : Observable
         Fill(Backups, c?.Backups.Select(b => new BackupModel(b, Restore, DeleteBackup)));
         Fill(Changes, c?.Changes.Select(x => new ChangeModel(x.What, When.At(x.Time.LocalDateTime), x.State != ChangeState.Done)));
         Fill(StraySettings, c?.Settings.Where(f => f.ModId == null).Select(f => new StrayModel(f.Name, new Command(() => OpenStray(f)))));
+        if (Tab == MultiplayerTab && !HasMultiplayer) (Tab, Page) = (0, null);   // removed, or not in this copy
         try { Page?.Refresh(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Notice = e.Message; }
         LooseFiles.Clear();
@@ -458,19 +491,20 @@ sealed class MainModel : Observable
         _undoes = c?.Changes.FirstOrDefault(x => x.State == ChangeState.Done)?.What;
         (Title, Subtitle) = Selected == null
             ? ("H3VR2 wasn’t found", "Venture has it nowhere on this PC that Holster knows of. If it is installed, pick the folder Venture installs games in.")
-            : Page != null ? (Page.Title, Page.Subtitle)
+            : Page != null ? Page.Multiplayer?.Headline() ?? (Page.Title, Page.Subtitle)
+            : OnMultiplayer ? ("H3MP2", "")   // for the moment until its page is there
             : !HasData || Tab == 0 ? Headline(Selected, c?.Mods.Mods ?? [])
             : Tab switch
             {
-                1 => (Profiles.FirstOrDefault(p => p.InUse) is { } used ? $"{used.Name} is in use" : HasProfiles ? "No profile in use" : "No profiles yet",
+                2 => (Profiles.FirstOrDefault(p => p.InUse) is { } used ? $"{used.Name} is in use" : HasProfiles ? "No profile in use" : "No profiles yet",
                     "A profile keeps which mods are on and all their settings, so you can switch between setups."),
-                2 => (c!.Backups.Count > 0 ? $"Last backup {When.In(c.Backups[0].Time)}" : "No backups yet",
+                3 => (c!.Backups.Count > 0 ? $"Last backup {When.In(c.Backups[0].Time)}" : "No backups yet",
                     "Your progress, vault and preferences are backed up when Holster starts and after you play, if they changed. The last 10 automatic ones are kept."),
-                3 => (HasChanges ? _undoes != null ? $"Last change: {_undoes}" : "Everything is undone" : "Nothing changed yet", "Undo takes back the newest one first. The last 20 are kept."),
+                4 => (HasChanges ? _undoes != null ? $"Last change: {_undoes}" : "Everything is undone" : "Nothing changed yet", "Undo takes back the newest one first. The last 20 are kept."),
                 _ => ("Logs and folders", "For when a mod doesn’t do what it should."),
             };
-        if (GameRuns && HasTabs && Tab is (1 or 2)) Subtitle = "H3VR2 is running. Close it to change this.";
-        foreach (var name in new[] { nameof(NothingFound), nameof(HasData), nameof(UndoTip), nameof(HasMods), nameof(HasLoose), nameof(HasStray), nameof(HasTabs), nameof(OnPage),
+        if (GameRuns && HasTabs && Tab is (2 or 3)) Subtitle = "H3VR2 is running. Close it to change this.";
+        foreach (var name in new[] { nameof(NothingFound), nameof(HasData), nameof(UndoTip), nameof(HasMods), nameof(HasLoose), nameof(HasStray), nameof(HasTabs), nameof(OnPage), nameof(HasBack), nameof(HasMultiplayer),
             nameof(WantsLoader), nameof(AddIsFirst), nameof(LoaderText), nameof(HasOurLoader),
             nameof(OnMods), nameof(OnProfiles), nameof(OnSaves), nameof(OnHistory), nameof(OnHelp), nameof(ShowsUndo), nameof(HasProfiles), nameof(HasBackups), nameof(HasChanges) }) Raise(name);
         RaiseCan();

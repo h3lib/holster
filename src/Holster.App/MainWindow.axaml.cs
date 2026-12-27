@@ -53,7 +53,7 @@ sealed partial class MainWindow : Window
     {
         if (e.Key == Key.Escape && _model.Question != null) _model.Question.Cancel.Execute(null);
         else if (e is { Key: Key.Z, KeyModifiers: KeyModifiers.Control } && _model.Question == null) _model.UndoLast.Execute(null);
-        else if (e.Key == Key.Escape && _model.OnPage) _model.Back.Execute(null);
+        else if (e.Key == Key.Escape && _model.HasBack) _model.Back.Execute(null);
         else { base.OnKeyDown(e); return; }
         e.Handled = true;
     }

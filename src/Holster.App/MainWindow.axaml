@@ -42,9 +42,9 @@
         <ScrollViewer Name="Scroller" HorizontalScrollBarVisibility="Disabled">
           <StackPanel MaxWidth="920" Margin="40,24,40,80">
             <ListBox Classes="tabs" SelectedIndex="{Binding Tab}" IsVisible="{Binding HasTabs}" Margin="-12,0,0,20" AutomationProperties.Name="Pages">
-              <ListBoxItem Content="Mods" /><ListBoxItem Content="Profiles" /><ListBoxItem Content="Saves" /><ListBoxItem Content="History" /><ListBoxItem Content="Help" />
+              <ListBoxItem Content="Mods" /><ListBoxItem Content="Multiplayer" IsVisible="{Binding HasMultiplayer}" /><ListBoxItem Content="Profiles" /><ListBoxItem Content="Saves" /><ListBoxItem Content="History" /><ListBoxItem Content="Help" />
             </ListBox>
-            <Button Name="BackButton" Classes="quiet" Margin="-12,0,0,20" HorizontalAlignment="Left" Command="{Binding Back}" IsVisible="{Binding OnPage}" AutomationProperties.Name="Back to the mods">
+            <Button Name="BackButton" Classes="quiet" Margin="-12,0,0,20" HorizontalAlignment="Left" Command="{Binding Back}" IsVisible="{Binding HasBack}" AutomationProperties.Name="Back to the mods">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <Path Data="M5,0.5 L0.5,5 L5,9.5" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.5" VerticalAlignment="Center" />
                 <TextBlock Text="All mods" />

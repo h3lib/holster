@@ -120,21 +120,25 @@ sealed class ModPage : Observable
     readonly IReadOnlyList<SettingsFile> _files;
     readonly string? _version;
     List<SectionModel> _all = [];
+    IReadOnlyList<SettingModel> _card = [];
     string _filter = "";
     int _writing;
 
     public ModPage(string? id, string title, string? version, string? description, IReadOnlyList<SettingsFile> files, IReadOnlyList<KeptVersion> versions,
-        Func<SettingsFile, string, string, Task<bool>> write, Action<string?> notice, Action<KeptVersion> use)
+        Func<SettingsFile, string, string, Task<bool>> write, Action<string?> notice, Action<KeptVersion> use, Multiplayer? multiplayer = null)
     {
+        Multiplayer = multiplayer;
         (Id, Title, _version, Description, _files, _write, _notice) = (id, title, version, description, files, write, notice);
         Versions = versions.Select(v => new VersionModel(v, use)).ToList();
         Fill(ReadAll());
     }
 
+    /// <summary>The card at the top, on H3MP2's page only.</summary>
+    public Multiplayer? Multiplayer { get; }
     public string? Id { get; }
     public string Title { get; }
     public string? Description { get; }
-    public bool HasDescription => !string.IsNullOrWhiteSpace(Description);
+    public bool HasDescription => Multiplayer == null && !string.IsNullOrWhiteSpace(Description);
     public string Subtitle =>
         _all.Count == 0 ? "This mod has no settings here. Some mods make their settings file the first time the game runs with them."
         : _files.All(f => f.IsLive) ? "Changes are saved at once. A running game follows within a second or two."
@@ -160,6 +164,12 @@ sealed class ModPage : Observable
     {
         _all = found.GroupBy(f => f.Setting.Section.Length > 0 ? f.Setting.Section : _files.Count > 1 ? f.File.Name : found.Any(o => o.Setting.Section.Length > 0) ? "Other" : "")
             .Select(g => new SectionModel(g.Key, g.Select(f => new SettingModel(f.Setting, f.File, Save, _notice)).ToList())).ToList();
+        if (Multiplayer != null && _all.FirstOrDefault(s => s.Name == "Connection") is { } connection)
+        {
+            _all.Remove(connection);
+            _card = connection.Settings;
+            Multiplayer.Take(_card);
+        }
         Search();
     }
 
@@ -180,7 +190,7 @@ sealed class ModPage : Observable
     {
         if (_writing > 0) return;
         var now = ReadAll();
-        var shown = _all.SelectMany(s => s.Settings).ToList();
+        var shown = Shown().ToList();
         if (!shown.Select(s => (s.File.Path, s.Setting.Key)).ToHashSet().SetEquals(now.Select(n => (n.File.Path, n.Setting.Key)))) { _undo.Clear(); Fill(now); }
         else foreach (var s in shown) s.Show(now.First(n => n.File.Path == s.File.Path && n.Setting.Key == s.Setting.Key).Setting);
         Raise(nameof(HasFile));
@@ -211,7 +221,9 @@ sealed class ModPage : Observable
     }
 
     /// <summary>Writes what a slider hasn't yet.</summary>
-    public void Settle() { foreach (var s in _all.SelectMany(s => s.Settings)) s.Settle(); }
+    public void Settle() { foreach (var s in Shown()) s.Settle(); }
+
+    IEnumerable<SettingModel> Shown() => _all.SelectMany(s => s.Settings).Concat(_card);
 
     static string Shown(SettingModel s, string value) => s.IsSwitch ? (s.Setting with { Value = value }).IsOn ? "on" : "off"
         : s.Options.FirstOrDefault(o => o.Value == value)?.Label ?? (value.Length == 0 ? "empty" : value);

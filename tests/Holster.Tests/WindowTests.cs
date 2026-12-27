@@ -22,13 +22,18 @@ public sealed class WindowTests : IDisposable
 {
     static readonly HeadlessUnitTestSession Session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
     readonly FakePc _pc = new();
+    readonly HashSet<int> _open = [];
+    readonly List<string> _started = [];
+    bool _firewall;
+    Machine _machine => new(() => [new("100.64.0.9", "For friends in your Tailscale network"), new("192.168.1.9", "For players on your home network")],
+        _open.Contains, _ => _firewall, _ => Task.FromResult(_firewall = true), g => _started.Add(g.Version));
 
     public void Dispose() => _pc.Dispose();
 
     Task Run(Func<MainWindow, MainModel, Task> test) => Session.Dispatch(async () =>
     {
         var model = new MainModel(new Setup(_pc.Root, d => d.Folder == _pc.Data.Folder ? _pc.HistoryFolder : d.Folder + "-history",
-            Path.Combine(_pc.Top, "settings.json"), () => _pc.GameRuns));
+            Path.Combine(_pc.Top, "settings.json"), () => _pc.GameRuns, _machine));
         var window = new MainWindow(model);
         window.Show();
         await Until(() => model.Title != "");
@@ -109,7 +114,7 @@ public sealed class WindowTests : IDisposable
             Assert.False(model.WantsLoader);
             Shot(window, "loader-in");
 
-            model.Tab = 4;
+            model.Tab = 5;
             Shot(window, "loader-help");
             Click(window, Find<Button>(window, "Take out the mod loader"));
             await Until(() => model.Question != null);
@@ -416,7 +421,7 @@ public sealed class WindowTests : IDisposable
         _pc.Store.Install(_pc.Mod("testr"));
         return Run(async (window, model) =>
         {
-            model.Tab = 1;
+            model.Tab = 2;
             Assert.Equal("No profiles yet", model.Title);
             var name = Find<TextBox>(window, "Name of the new profile");
             Click(window, name);
@@ -446,7 +451,7 @@ public sealed class WindowTests : IDisposable
         return Run(async (window, model) =>
         {
             await Until(() => model.HasBackups);
-            model.Tab = 2;
+            model.Tab = 3;
             Assert.StartsWith("Last backup today at", model.Title);
 
             _pc.GameRuns = true;
@@ -485,6 +490,122 @@ public sealed class WindowTests : IDisposable
         });
     }
 
+    void SessionLine(string state, params string[] others)
+    {
+        var logs = Directory.CreateDirectory(Path.Combine(_pc.Root, "logs")).FullName;
+        File.AppendAllText(Path.Combine(logs, "runtime-com.rustltd.h3vr2.log"), $"""
+                 12682.769 22816 I [H3MP2] статус: {state}, я=0, игроков {others.Length + 1}, пинг 0 мс, сцена «x»; моя голова (0.00, 1.70, 0.00)
+
+            """ + string.Concat(others.Select((o, i) => $"     12682.772 22816 I [H3MP2]     игрок {i + 1} «{o}»: голова (0.28, 4.78, 15.34)\n")));
+    }
+
+    static void Tab(Window window, string name) =>
+        Click(window, window.GetVisualDescendants().OfType<ListBoxItem>().First(i => i.IsEffectivelyVisible && i.Content as string == name));
+
+    [Fact]
+    public Task Hosting_is_switched_on_started_and_followed()
+    {
+        _pc.Store.Install(_pc.Mod("h3mp2", "1.0.1"));
+        _pc.Write("h3mp2.cfg", "mode=join\nip=100.64.0.1\nport=7777\nname=Test\n"u8.ToArray());
+        return Run(async (window, model) =>
+        {
+            Tab(window, "Multiplayer");
+            await Until(() => model.Page != null);
+            Assert.Equal("Your game will join a server", model.Title);
+            Shot(window, "mp-join");
+            Tab(window, "Host");
+            await Until(() => model.Title == "Your game will be the server" && _pc.Read("h3mp2.cfg").Contains("mode=host"));
+            Assert.Equal("mode=host\nip=100.64.0.1\nport=7777\nname=Test\n", _pc.Read("h3mp2.cfg"));
+            await Until(() => model.Page!.Multiplayer!.AsksFirewall);
+            Shot(window, "mp-host");
+            Click(window, Find<Button>(window, "Let friends in"));
+            await Until(() => !model.Page!.Multiplayer!.AsksFirewall);
+            Click(window, Find<Button>(window, "Start H3VR2"));
+            await Until(() => _started.Count > 0);
+            Assert.Equal(["20261210B"], _started);
+
+            _pc.GameRuns = true;
+            model.CheckGame();
+            await Until(() => model.Title == "The server isn’t up yet");
+            _open.Add(7777);
+            SessionLine("подключён");
+            model.CheckGame();
+            await Until(() => model.Title == "Your server is up, nobody joined yet");
+            Assert.False(model.Page!.Multiplayer!.ShowsStart);
+            SessionLine("подключён", "Ann", "Bo");
+            model.CheckGame();
+            await Until(() => model.Title == "Playing with Ann, Bo");
+            Shot(window, "mp-playing");
+
+            // Another port, while the game runs, and back.
+            var port = Find<TextBox>(window, "Port");
+            port.Focus();
+            port.Text = "17999";
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            await Until(() => _pc.Read("h3mp2.cfg").Contains("port=17999"));
+            await Until(() => model.Page!.Multiplayer!.Addresses[0].Text == "100.64.0.9:17999");
+            Click(window, Find<Button>(window, "Undo"));
+            await Until(() => _pc.Read("h3mp2.cfg").Contains("port=7777"));
+            Tab(window, "Play alone");
+            await Until(() => model.Title == "Playing alone" && _pc.Read("h3mp2.cfg").Contains("mode=off"));
+        });
+    }
+
+    [Fact]
+    public Task A_friends_address_is_taken_and_a_wrong_one_refused()
+    {
+        _pc.Store.Install(_pc.Mod("h3mp2", "1.0.1"));
+        return Run(async (window, model) =>
+        {
+            Tab(window, "Multiplayer");
+            await Until(() => model.Page != null);
+            var box = Find<TextBox>(window, "Server address");
+            async Task Enter(string text)
+            {
+                box.Focus();
+                box.Text = text;
+                window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                await Task.Delay(100);
+            }
+            await Enter("H3-7KQ2-M9TX");
+            Assert.Contains("only it can read", model.Notice);
+            Assert.False(_pc.Has("h3mp2.cfg"));
+            await Enter("my friend");
+            Assert.Contains("isn’t an address", model.Notice);
+            await Enter(" 100.64.0.7:7800 ");
+            await Until(() => _pc.Has("h3mp2.cfg") && _pc.Read("h3mp2.cfg").Contains("port=7800"));
+            Assert.Null(model.Notice);
+            Assert.Contains("ip=100.64.0.7\n", _pc.Read("h3mp2.cfg"));
+            Assert.Equal("100.64.0.7:7800", box.Text);
+        });
+    }
+
+    [Fact]
+    public Task The_multiplayer_tab_comes_and_goes_with_the_mod()
+    {
+        _pc.Store.Install(_pc.Mod("tunr"));
+        return Run(async (window, model) =>
+        {
+            Assert.False(model.HasMultiplayer);
+            _pc.Store.Install(_pc.Mod("h3mp2", "1.0.1"));
+            await model.Reload();
+            Click(window, Find<Button>(window, "Settings of H3MP2"));
+            await Until(() => model.Page?.Multiplayer != null);
+            Assert.True(model.HasTabs);
+            Assert.False(model.HasBack);
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Assert.NotNull(model.Page);
+            Tab(window, "Saves");
+            Assert.Null(model.Page);
+            Tab(window, "Multiplayer");
+            await Until(() => model.Page != null);
+            _pc.Store.Remove("h3mp2");
+            await model.Reload();
+            Assert.Null(model.Page);
+            Assert.Equal((0, "1 mod on"), (model.Tab, model.Title));
+        });
+    }
+
     /// <summary>For looking at the window with real mods: HOLSTER_TRIAL is a copy of Venture's folder.</summary>
     [Fact]
     public Task Pictures_of_a_copy_of_real_mods()
@@ -492,7 +613,7 @@ public sealed class WindowTests : IDisposable
         if (Environment.GetEnvironmentVariable("HOLSTER_TRIAL") is not { Length: > 0 } copy) return Task.CompletedTask;
         return Session.Dispatch(async () =>
         {
-            var model = new MainModel(new Setup(copy, d => Path.Combine(_pc.Top, "h"), Path.Combine(_pc.Top, "s.json"), () => false));
+            var model = new MainModel(new Setup(copy, d => Path.Combine(_pc.Top, "h"), Path.Combine(_pc.Top, "s.json"), () => false, _machine));
             var window = new MainWindow(model);
             window.Show();
             await Until(() => model.Title != "");
@@ -515,11 +636,11 @@ public sealed class WindowTests : IDisposable
                 model.Back.Execute(null);
             }
             model.ProfileName = "Raids with friends";
-            model.Tab = 1;
+            model.Tab = 2;
             model.SaveProfile.Execute(null);
             await Until(() => model.HasProfiles && model.CanChange);
             model.ProfileName = "";
-            foreach (var (i, name) in new[] { "mods", "profiles", "saves", "history", "help" }.Index())
+            foreach (var (i, name) in new[] { "mods", "multiplayer", "profiles", "saves", "history", "help" }.Index())
             {
                 model.Tab = i;
                 await Task.Delay(30);

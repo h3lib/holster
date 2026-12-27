@@ -3,7 +3,8 @@
 An open source mod manager for H3VR2 on PC, played through Venture. MIT licence. Not affiliated with the game's developers or Venture.
 
 The mod loader is new. On Meta's simulator with Venture 0.2.5 it has run in H3VR2 20261221A with eight mods, alone and together, among them
-H3MP2 1.0.1 and Cursed 1.5.0: all start and reach the hub. Not tried yet: playing with them, a multiplayer session, mods in `libs` and `mods`,
+H3MP2 1.0.1 and Cursed 1.5.0: all start and reach the hub. Hosting with H3MP2 1.0.1 was switched on, off and to another port in the
+running game, and a player on another PC joined. Not tried yet: a real session, joining through Holster, H3MP2 1.2.0, mods in `libs` and `mods`,
 and a real headset.
 
 ## What it does
@@ -15,6 +16,8 @@ and a real headset.
 - Refuses mods for other games, mods that overwrite another mod's files, and files that aren't arm64 libraries. Warns about another
   game version and missing dependencies.
 - Changes the settings of every mod that has a `.cfg` file, also while the game runs. Only the value is replaced.
+- Has a page for H3MP2: host in your own game, join a friend's address or play alone, also while the game runs. It shows your
+  addresses, whether the server is up and who is there, and has all settings of the mod. Can add the Windows Firewall rule, and starts the game.
 - Goes back to earlier versions: the last 6 builds of each mod are kept.
 - Profiles keep which mods are on and all their settings.
 - Backs up your saves when it starts and after you play, if they changed, and restores them.
@@ -75,11 +78,16 @@ Any `key=value` line in `<mod id>.cfg` gets a control, and a comment after it he
 | `src/Holster.Core/ModStore.cs` | the mods in one data folder: list, check, install, switch, remove |
 | `src/Holster.Core/History.cs` | changes files all or nothing, and undoes it |
 | `src/Holster.Core/SettingsFile.cs`, `Setting.cs` | read and write `.cfg` files, and work out what each line can be set to |
+| `src/Holster.Core/Hosting.cs`, `H3mp2Log.cs` | addresses, port and firewall for hosting; who is in the session, from the game's log |
 | `src/Holster.Core/KnownSettings.cs` | better words for the settings of H3MP2 and Cursed; the place to add another mod |
 | `src/Holster.Core/Versions.cs`, `Profiles.cs`, `SaveBackups.cs`, `LogFile.cs` | what their names say |
 | `src/Holster.App/MainModel.cs`, `ModPage.cs` | what the window shows and does |
 | `src/Holster.App/*.axaml` | how it looks (Avalonia); the controls are in `Style.axaml` |
 | `src/Holster.Cli` | the command line |
+
+The server is H3MP2's own (`mode=host` in `h3mp2.cfg`), so it runs as long as the game does. The one in H3VR2 Mod Manager, which runs without
+the game, is part of that closed program, and so are its invite codes. A router's port isn't opened: use a virtual network or forward it.
+The firewall rule is called "H3VR2 multiplayer (Holster)", should you want to remove it.
 
 What is known about the folders, seen with Venture 0.2.5 and the H3MP2 loader 0.3.0:
 

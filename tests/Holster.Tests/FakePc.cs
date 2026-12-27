@@ -87,6 +87,7 @@ sealed class FakePc : IDisposable
 
     public string PathOf(string path) => Path.Combine(Data.ModData, path);
     public bool Has(string path) => File.Exists(PathOf(path));
+    public string Read(string path) => File.ReadAllText(PathOf(path));
     public byte[] Bytes(string path) => File.ReadAllBytes(PathOf(path));
 
     public void Write(string path, byte[] content)

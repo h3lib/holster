@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 
 namespace Holster;
@@ -62,6 +63,34 @@ public static class Venture
         for (var i = 0; i < 3 && at != null; i++, at = Path.GetDirectoryName(at))
             if (Directory.Exists(Path.Combine(at, ModFolder.Package))) return at;
         return null;
+    }
+
+    static string Programs => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Venture");
+
+    /// <summary>The program that has the game's network connections.</summary>
+    public static string Runtime => Path.Combine(Programs, "venture-runtime.exe");
+
+    /// <summary>Starts this copy of the game, as Venture's own shortcuts do.</summary>
+    public static void Start(GameCopy game)
+    {
+        var exe = Path.Combine(Programs, "venture.exe");
+        if (!File.Exists(exe)) throw new ModException("Venture isn’t in its usual folder, so start the game from there yourself.");
+        using var started = Process.Start(new ProcessStartInfo(exe) { ArgumentList = { "--launch", LaunchName(game.Folder) }, WorkingDirectory = Programs });
+    }
+
+    /// <summary>Venture keeps the newest copy under the package's name, and older or chosen ones under that of their folder too.</summary>
+    internal static string LaunchName(string folder)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder, "plan.json")));
+            return json.RootElement.TryGetProperty("pinned", out var p) && p.ValueKind == JsonValueKind.True
+                ? $"{ModFolder.Package}@{Path.GetFileName(folder)}" : ModFolder.Package;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+        {
+            throw new ModException($"This copy of the game can’t be read: {e.Message}", e);
+        }
     }
 
     static IEnumerable<string> Libraries(string root, List<string> problems)

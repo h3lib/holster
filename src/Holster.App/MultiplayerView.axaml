@@ -1,0 +1,66 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="using:Holster.Ui"
+             x:Class="Holster.Ui.MultiplayerView" x:DataType="ui:Multiplayer">
+  <Border Classes="card" Margin="0,24,0,0" Padding="24,0" ClipToBounds="True">
+    <StackPanel Margin="0,0,0,-2">
+      <Border Classes="line">
+        <Grid ColumnDefinitions="*,Auto">
+          <ListBox Classes="tabs" Margin="-12,0,0,0" VerticalAlignment="Center" SelectedIndex="{Binding Mode}" AutomationProperties.Name="Multiplayer">
+            <ListBoxItem Content="Host" /><ListBoxItem Content="Join" /><ListBoxItem Content="Play alone" />
+          </ListBox>
+          <Button Grid.Column="1" Classes="primary" Content="Start H3VR2" Command="{Binding StartGame}" IsVisible="{Binding ShowsStart}" />
+        </Grid>
+      </Border>
+
+      <Border Classes="line" IsVisible="{Binding Joins}">
+        <Grid ColumnDefinitions="*,Auto,Auto">
+          <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+            <TextBlock Classes="name" Text="Server address" />
+            <TextBlock Classes="dim small" Text="Such as 100.64.0.1. Your friend finds it here too, under Host." />
+          </StackPanel>
+          <TextBox Name="AddressBox" Grid.Column="1" Width="200" VerticalAlignment="Center" Text="{Binding Entry}" AutomationProperties.Name="Server address" />
+          <Button Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Center" Content="Use" Command="{Binding Join}" AutomationProperties.Name="Use this address" />
+        </Grid>
+      </Border>
+
+      <StackPanel IsVisible="{Binding Hosts}">
+        <ItemsControl ItemsSource="{Binding Addresses}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="ui:AddressModel">
+              <Border Classes="line">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                    <SelectableTextBlock Text="{Binding Text}" Foreground="{StaticResource Strong}" FontWeight="Medium" />
+                    <TextBlock Classes="dim small" Text="{Binding Reach}" />
+                  </StackPanel>
+                  <Button Grid.Column="1" VerticalAlignment="Center" Content="Copy" Click="OnCopy" AutomationProperties.Name="{Binding CopyName}" />
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Border Classes="line" IsVisible="{Binding NoAddress}">
+          <TextBlock Classes="dim" Text="This PC is in no network, so nobody can join." />
+        </Border>
+        <Border Classes="line" IsVisible="{Binding AsksFirewall}">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+              <TextBlock Classes="name" Text="Windows Firewall may keep friends out" />
+              <TextBlock Classes="dim small" Text="Holster can add a rule that lets others reach the game at this port. Windows asks you first." />
+            </StackPanel>
+            <Button Grid.Column="1" VerticalAlignment="Center" Content="Let friends in" Command="{Binding LetIn}" />
+          </Grid>
+        </Border>
+        <Border Classes="line">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+              <TextBlock Classes="name" Text="Port" />
+              <TextBlock Classes="dim small" Text="7777 is the usual one. Over the internet without a virtual network, forward it (UDP) to this PC in your router." />
+            </StackPanel>
+            <TextBox Name="PortBox" Grid.Column="1" Width="80" VerticalAlignment="Center" TextAlignment="Center" DataContext="{Binding Port}" x:DataType="ui:SettingModel"
+                     Text="{Binding Entry, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Port" />
+          </Grid>
+        </Border>
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

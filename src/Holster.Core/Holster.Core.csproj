@@ -6,4 +6,7 @@
     <!-- The mod loader, built from loader\loader.c. -->
     <EmbeddedResource Include="Loader\libmain.so" LogicalName="libmain.so" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Holster.Tests" />
+  </ItemGroup>
 </Project>
