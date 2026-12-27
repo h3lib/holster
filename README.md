@@ -2,8 +2,9 @@
 
 An open source mod manager for H3VR2 on PC, played through Venture. MIT licence. Not affiliated with the game's developers or Venture.
 
-The mod loader is new. It has run in H3VR2 20261221A with one small test mod, on Meta's simulator with Venture 0.2.5. Not tried yet: bigger mods
-such as H3MP2 and Cursed with it, mods in `libs` and `mods`, and a real headset.
+The mod loader is new. On Meta's simulator with Venture 0.2.5 it has run in H3VR2 20261221A with eight mods, alone and together, among them
+H3MP2 1.0.1 and Cursed 1.5.0: all start and reach the hub. Not tried yet: playing with them, a multiplayer session, mods in `libs` and `mods`,
+and a real headset.
 
 ## What it does
 
