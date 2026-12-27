@@ -70,4 +70,5 @@ public sealed record Manifest
     WriteIndented = true, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(Manifest))]
 [JsonSerializable(typeof(Change))]
+[JsonSerializable(typeof(Profile))]
 partial class Json : JsonSerializerContext;

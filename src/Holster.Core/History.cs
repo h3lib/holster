@@ -64,7 +64,8 @@ sealed class History(string root, string folder, Func<bool> gameIsRunning)
         var (dir, change) = Read().LastOrDefault(e => e.Change.State == ChangeState.Done);
         if (change == null) throw new ModException("There is nothing to undo.");
         foreach (var f in change.Files)
-            if (Hash(f.Path) != f.After)
+            // Settings change all the time, and those changed since then stay as they are.
+            if (Hash(f.Path) != f.After && !f.Path.EndsWith(".cfg", StringComparison.OrdinalIgnoreCase))
                 throw new ModException($"\"{change.What}\" can't be undone: {f.Path} was changed by something else since.");
         try
         {

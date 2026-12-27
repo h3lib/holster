@@ -23,12 +23,16 @@ public sealed class ModStore
 {
     readonly string _root;
     readonly History _history;
+    readonly VersionFolder _versions;
+    readonly ProfileFolder _profiles;
 
     /// <param name="historyFolder">Where the old files are kept. Each data folder needs its own.</param>
     public ModStore(DataFolder data, string historyFolder, Func<bool>? gameIsRunning = null)
     {
         _root = data.ModData;
         _history = new History(_root, historyFolder, gameIsRunning ?? GameIsRunning);
+        _versions = new VersionFolder(Path.Combine(historyFolder, "versions"), Path.Combine(_root, "Mods"));
+        _profiles = new ProfileFolder(Path.Combine(historyFolder, "profiles"));
     }
 
     /// <summary>The usual place for the old files. The end of its name keeps a copy of Venture's folder apart from the real one.</summary>
@@ -113,7 +117,8 @@ public sealed class ModStore
     public Change? Install(ModPackage package)
     {
         var m = package.Manifest;
-        return _history.Run($"Install {m.Title} {m.Version}", () =>
+        KeepVersion(m.Id);
+        var change = _history.Run($"Install {m.Title} {m.Version}", () =>
         {
             if (Check(package).FirstOrDefault(f => f.Blocks) is { } no) throw new ModException(no.Text);
             var old = Installed(m.Id);
@@ -133,9 +138,73 @@ public sealed class ModStore
                 var to = ModFolder.CopyTarget(c.Destination)!;
                 if (!changed.Contains(to)) files[to] = package[c.Name];
             }
-            files[ModFolder.State] = NewState(m.Id, on);
+            files[ModFolder.State] = NewState((m.Id, on));
             return files;
         });
+        KeepVersion(m.Id);
+        return change;
+    }
+
+    void KeepVersion(string id)
+    {
+        try { if (Installed(id)?.Manifest is { } m) _versions.Add(m); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // no reason to stop an installation
+    }
+
+    /// <summary>The builds of a mod that can be put back with <see cref="Install"/>, the newest first.</summary>
+    public IReadOnlyList<KeptVersion> Versions(string id) => Installed(id)?.Manifest is { } m ? _versions.Of(m) : [];
+
+    /// <summary>The mods' settings files, also one that a known mod hasn't made yet.</summary>
+    public IReadOnlyList<SettingsFile> SettingsFiles()
+    {
+        var ids = Folders("Mods").ToList();
+        return Files("").Where(IsSettings).Union(ids.Where(KnownSettings.All.ContainsKey).Select(id => id + ".cfg"), StringComparer.OrdinalIgnoreCase)
+            .Select(f => new SettingsFile(Full(f), SettingsFile.Owner(f, ids))).ToList();
+    }
+
+    static bool IsSettings(string file) => file.EndsWith(".cfg", StringComparison.OrdinalIgnoreCase);
+
+    public IReadOnlyList<Profile> Profiles() => _profiles.All();
+
+    /// <summary>Keeps which mods are on now, and their settings. A profile with the same name is replaced.</summary>
+    public void SaveProfile(string name) => _profiles.Save(Now(name.Trim()));
+
+    public void DeleteProfile(string name) => _profiles.Delete(name);
+
+    Profile Now(string name) => new(name, List().Mods.Where(m => m.State != ModState.Off).Select(m => m.Id).ToList(),
+        Files("").Where(IsSettings).ToDictionary(f => f, f => Bytes(f)!));
+
+    /// <summary>Switches every mod as it was in the profile, and puts the settings back. Mods it doesn't know go off.</summary>
+    public Change? UseProfile(string name)
+    {
+        var p = _profiles.Get(name);
+        return _history.Run($"Use profile {p.Name}", () =>
+        {
+            var files = new Dictionary<string, byte[]?>(StringComparer.OrdinalIgnoreCase);
+            var states = new List<(string, bool?)>();
+            foreach (var m in List().Mods.Where(m => m.Manifest != null))
+            {
+                var on = p.On.Contains(m.Id, StringComparer.OrdinalIgnoreCase);
+                // One that is as it should be is left alone.
+                if (m.State != (on ? ModState.On : ModState.Off)) Switch(files, m, on);
+                states.Add((m.Id, on));
+            }
+            files[ModFolder.State] = NewState([.. states]);
+            foreach (var (file, content) in p.Settings)
+                if (SafePath.IsName(file) && IsSettings(file)) files[file] = content;
+            return files;
+        });
+    }
+
+    /// <summary>The mods a profile wants on that aren't installed.</summary>
+    public IReadOnlyList<string> MissingFrom(Profile p) => p.On.Except(Folders("Mods"), StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <summary>Whether the same mods are on, and whether the settings are the same too.</summary>
+    public (bool Mods, bool Settings) Matches(Profile p)
+    {
+        var now = Now(p.Name);
+        return (now.On.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(p.On),
+            p.Settings.All(s => now.Settings.TryGetValue(s.Key, out var c) && c.AsSpan().SequenceEqual(s.Value)));
     }
 
     /// <summary>Switches a mod on or off. Switching on a broken mod also puts its missing files back.</summary>
@@ -145,17 +214,22 @@ public sealed class ModStore
         return _history.Run($"Switch {title} {(on ? "on" : "off")}", () =>
         {
             var m = Need(id);
-            var manifest = m.Manifest ?? throw new ModException($"{m.Id} can't be switched: {m.Problem}");
             var files = new Dictionary<string, byte[]?>(StringComparer.OrdinalIgnoreCase);
-            foreach (var (folder, name) in manifest.Loaded())
-            {
-                var content = Bytes(ModFolder.Kept(m.Id, name)) ?? Bytes(ModFolder.Live(folder, name)) ?? Bytes(ModFolder.Off(folder, name));
-                if (content != null) Place(files, folder, name, content, on);
-                else if (on) throw new ModException($"{manifest.Title} can't be switched on: {name} is gone. Install the mod again.");
-            }
-            files[ModFolder.State] = NewState(m.Id, on);
+            Switch(files, m, on);
+            files[ModFolder.State] = NewState((m.Id, on));
             return files;
         });
+    }
+
+    void Switch(Dictionary<string, byte[]?> files, InstalledMod m, bool on)
+    {
+        var manifest = m.Manifest ?? throw new ModException($"{m.Id} can't be switched: {m.Problem}");
+        foreach (var (folder, name) in manifest.Loaded())
+        {
+            var content = Bytes(ModFolder.Kept(m.Id, name)) ?? Bytes(ModFolder.Live(folder, name)) ?? Bytes(ModFolder.Off(folder, name));
+            if (content != null) Place(files, folder, name, content, on);
+            else if (on) throw new ModException($"{manifest.Title} can't be switched on: {name} is gone. Install the mod again.");
+        }
     }
 
     /// <summary>Removes a mod. Its settings stay.</summary>
@@ -167,7 +241,7 @@ public sealed class ModStore
             var m = Need(id);
             var files = new Dictionary<string, byte[]?>(StringComparer.OrdinalIgnoreCase);
             TakeOut(m, files);
-            files[ModFolder.State] = NewState(m.Id, null);
+            files[ModFolder.State] = NewState((m.Id, null));
             return files;
         });
     }
@@ -232,17 +306,17 @@ public sealed class ModStore
             : new InstalledMod(id, m, ModState.Broken, $"The game loads a different build of {different.Name} than the installed one.");
     }
 
-    /// <summary>state.json with one mod changed, or taken out if on is null. H3VR2 Mod Manager keeps this file too.</summary>
-    byte[] NewState(string id, bool? on)
+    /// <summary>state.json with some mods changed, or taken out if on is null. H3VR2 Mod Manager keeps this file too.</summary>
+    byte[] NewState(params (string Id, bool? On)[] changes)
     {
         JsonObject state;
         // A damaged one is started anew. The old one is in the history.
         try { state = Bytes(ModFolder.State) is { } old ? JsonNode.Parse(old) as JsonObject ?? [] : []; }
         catch (JsonException) { state = []; }
         if (state["mods"] is not JsonObject mods) state["mods"] = mods = [];
-        if (on == null) mods.Remove(id);
-        else
+        foreach (var (id, on) in changes)
         {
+            if (on == null) { mods.Remove(id); continue; }
             if (mods[id] is not JsonObject mod) mods[id] = mod = new JsonObject { ["dependency"] = false };
             mod["enabled"] = on.Value;
         }

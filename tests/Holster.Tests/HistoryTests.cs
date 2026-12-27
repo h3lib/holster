@@ -10,7 +10,7 @@ public sealed class HistoryTests : IDisposable
     /// <summary>Makes the last change look cut off, as after a power cut.</summary>
     void CutOff()
     {
-        var list = Path.Combine(Directory.GetDirectories(_pc.HistoryFolder).Order().Last(), "change.json");
+        var list = Path.Combine(Directory.GetDirectories(_pc.HistoryFolder, "0*").Order().Last(), "change.json");
         var text = File.ReadAllText(list);
         Assert.Contains("\"Done\"", text);
         File.WriteAllText(list, text.Replace("\"Done\"", "\"Unfinished\""));
