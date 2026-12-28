@@ -66,4 +66,12 @@ public sealed class HostingTests
         File.WriteAllText(Path.Combine(folder, "plan.json"), """{ "pinned": true }""");
         Assert.Equal("com.rustltd.h3vr2@200609-1", Venture.LaunchName(folder));
     }
+
+    [Fact]
+    public void A_start_that_Venture_gives_up_is_told()
+    {
+        static System.Diagnostics.ProcessStartInfo Ends(int code) => new("cmd.exe", $"/d /c exit {code}") { CreateNoWindow = true };
+        Venture.Launch(Ends(0));
+        Assert.Contains("from Venture itself", Assert.Throws<ModException>(() => Venture.Launch(Ends(1))).Message);
+    }
 }

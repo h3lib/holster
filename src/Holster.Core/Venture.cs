@@ -75,7 +75,15 @@ public static class Venture
     {
         var exe = Path.Combine(Programs, "venture.exe");
         if (!File.Exists(exe)) throw new ModException("Venture isn’t in its usual folder, so start the game from there yourself.");
-        using var started = Process.Start(new ProcessStartInfo(exe) { ArgumentList = { "--launch", LaunchName(game.Folder) }, WorkingDirectory = Programs });
+        Launch(new ProcessStartInfo(exe) { ArgumentList = { "--launch", LaunchName(game.Folder) }, WorkingDirectory = Programs });
+    }
+
+    /// <summary>Venture says nothing on the screen if it can't start a game: it ends within a second, with an error code.</summary>
+    internal static void Launch(ProcessStartInfo venture)
+    {
+        using var started = Process.Start(venture);
+        if (started != null && started.WaitForExit(5000) && started.ExitCode != 0)
+            throw new ModException("Venture couldn’t start the game. Start it from Venture itself.");
     }
 
     /// <summary>Venture keeps the newest copy under the package's name, and older or chosen ones under that of their folder too.</summary>

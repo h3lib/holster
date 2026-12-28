@@ -11,6 +11,8 @@ AppUpdatesURL=https://github.com/h3lib/holster/releases
 VersionInfoVersion={#Version}
 ; For this user only, so Windows asks for no administrator.
 PrivilegesRequired=lowest
+; Holster, and Venture from it, would inherit this from the last page, and then can't follow the links in Venture's game folder.
+RedirectionGuard=no
 DefaultDirName={autopf}\Holster
 DisableProgramGroupPage=yes
 ArchitecturesAllowed=x64compatible
