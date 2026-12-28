@@ -13,7 +13,9 @@ public static partial class LogFile
     public static IReadOnlyList<string> Write(string to, string ventureRoot, DataFolder data, GameCopy? game, ModList mods)
     {
         var secrets = Secrets(data);
-        var files = Newest(Path.Combine(data.Folder, "external-data", "files", "h3mp2"), "*.log", 2)
+        var files = data.Platform == Platform.Retubed
+            ? Newest(data.ModData, "LogOutput.log", 1).Concat(Newest(Path.Combine(data.Folder, "game", "logs"), "player_*.log", 3)).ToList()
+            : Newest(Path.Combine(data.Folder, "external-data", "files", "h3mp2"), "*.log", 2)
             .Concat(Newest(Path.Combine(data.Folder, "external-data", "files", "holster"), "*.log", 1))
             .Concat(Newest(Path.Combine(data.Folder, "external-data", "files", "Logs"), "*.txt", 3))
             .Concat(Newest(Path.Combine(data.Folder, "external-data", "files"), "tombstone_??", 3))
@@ -42,7 +44,7 @@ public static partial class LogFile
 
     static string Overview(GameCopy? game, ModList mods)
     {
-        var text = new StringBuilder($"Game {game?.Version ?? "unknown"} ({game?.Name}), loader {game?.Loader.ToString() ?? "unknown"}\n\n");
+        var text = new StringBuilder($"Game {game?.Title ?? "unknown"} ({game?.Name}), loader {game?.Loader.ToString() ?? "unknown"}\n\n");
         foreach (var m in mods.Mods) text.Append($"{m.State,-7} {m.Id} {m.Manifest?.Version} {m.Problem}\n");
         foreach (var f in mods.LooseFiles) text.Append($"no mod  {f}\n");
         return text.ToString();
@@ -63,8 +65,8 @@ public static partial class LogFile
     static List<string> Secrets(DataFolder data)
     {
         var found = new List<string> { data.Account, Environment.UserName, Environment.MachineName };
-        if (Directory.Exists(data.ModData))
-            foreach (var f in Directory.GetFiles(data.ModData, "*.cfg"))
+        if (Directory.Exists(data.Settings))
+            foreach (var f in Directory.GetFiles(data.Settings, "*.cfg"))
                 found.AddRange(new SettingsFile(f, null).Read().Where(s => PrivateKey().IsMatch(s.Key)).Select(s => s.Value));
         // A very short one would be found everywhere.
         return found.Where(s => s.Length >= 3).Distinct().OrderByDescending(s => s.Length).ToList();

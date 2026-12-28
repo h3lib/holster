@@ -79,7 +79,7 @@
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
               <TextBlock Classes="name" Text="Logs for a mod’s author" />
-              <TextBlock Classes="dim small" Text="Puts the logs of the game, the loader and Venture and your mod list into one zip. Names, addresses and accounts are taken out where Holster knows them, but look through it before you share it. Holster sends nothing itself." />
+              <TextBlock Classes="dim small" Text="{Binding LogsText}" />
             </StackPanel>
             <Button Grid.Column="1" Classes="primary" VerticalAlignment="Center" Content="Save logs" Click="OnLogs" />
           </Grid>

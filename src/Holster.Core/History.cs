@@ -20,6 +20,8 @@ public sealed record Change(string What, DateTimeOffset Time, ChangeState State,
 sealed class History(string root, string folder, Func<bool> gameIsRunning)
 {
     const int Keep = 20;
+    /// <summary>Folders below these go once nothing is in them. RETUBED takes an empty one in disabled for a mod that is off.</summary>
+    static readonly string[] Emptied = ["Mods/", "plugins/", "disabled/", "holster/"];
     const string ListName = "change.json", TempEnding = ".holster-new";
 
     /// <summary>Works out the new files and puts them in place. A null content deletes the file. Nothing to do gives null.</summary>
@@ -139,7 +141,7 @@ sealed class History(string root, string folder, Func<bool> gameIsRunning)
         {
             File.Delete(full);
             // Don't leave a removed mod's empty folder behind.
-            for (var dir = Path.GetDirectoryName(path)!.Replace('\\', '/'); dir.StartsWith("Mods/"); dir = Path.GetDirectoryName(dir)!.Replace('\\', '/'))
+            for (var dir = Path.GetDirectoryName(path)!.Replace('\\', '/'); Emptied.Any(dir.StartsWith); dir = Path.GetDirectoryName(dir)!.Replace('\\', '/'))
             {
                 if (!Directory.Exists(Full(dir)) || Directory.EnumerateFileSystemEntries(Full(dir)).Any()) break;
                 Directory.Delete(Full(dir));

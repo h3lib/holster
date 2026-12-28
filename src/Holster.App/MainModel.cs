@@ -6,8 +6,13 @@ namespace Holster.Ui;
 /// <summary>Where things are. Tests and trials put them elsewhere.</summary>
 sealed record Setup(string VentureRoot, Func<DataFolder, string> History, string SettingsFile, Func<bool> GameRuns, Machine Machine)
 {
+    public string RetubedSaves { get; init; } = Retubed.DefaultSaves;
+    /// <summary>The folders of the RETUBED that are open now.</summary>
+    public Func<IReadOnlyList<string>> OpenRetubed { get; init; } = () => [];
+    public Action<string> Browse { get; init; } = url => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
+
     public static Setup Real(string ventureRoot) => new(ventureRoot, ModStore.DefaultHistory, Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Holster", "settings.json"), ModStore.GameIsRunning, Machine.Real);
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Holster", "settings.json"), ModStore.GameIsRunning, Machine.Real) { OpenRetubed = Retubed.Open };
 }
 
 /// <summary>Everything the window shows and does. Used from the window's thread only; the files are handled on others.</summary>
@@ -16,10 +21,11 @@ sealed class MainModel : Observable
     /// <summary>The mod with a tab of its own.</summary>
     const string Together = "h3mp2";
     const int MultiplayerTab = 1;
+    const string LibraryPage = "https://github.com/h3lib/h3lib/releases";
 
     readonly Setup _setup;
     readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(6) };
-    readonly List<string> _libraries;
+    List<string> _libraries;
     Dictionary<string, Contents> _contents = [];
     int _load, _tab;
     ModPage? _page;
@@ -118,7 +124,7 @@ sealed class MainModel : Observable
     public bool HasTabs => HasData && (Page == null || OnMultiplayer);
     public bool OnPage => Page != null;
     public bool HasBack => OnPage && !HasTabs;
-    public bool HasMultiplayer => Mods.Any(m => m.Id == Together);
+    public bool HasMultiplayer => !OnRetubed && Mods.Any(m => m.Id == Together);
     public bool OnMultiplayer => HasData && Tab == MultiplayerTab;
     public bool HasQuestion => Question != null;
     public bool OnMods => HasTabs && Tab == 0;
@@ -131,10 +137,14 @@ sealed class MainModel : Observable
     public bool HasBackups => Backups.Count > 0;
     public bool HasChanges => Changes.Count > 0;
     public bool HasData => Selected?.Data != null;
+    bool OnRetubed => Selected?.Game?.Platform == Platform.Retubed;
+    bool WantsLibrary => OnRetubed && HasData && !Mods.Any(m => m.Id == "h3lib");
+    public string DropText => OnRetubed ? "You can also drop .qmod files and H3Lib’s .zip anywhere in this window." : "You can also drop .qmod files anywhere in this window.";
+    public string LogsText => $"Puts the logs of the game, {(OnRetubed ? "BepInEx" : "the loader and Venture")} and your mod list into one zip. Names, addresses and accounts are taken out where Holster knows them, but look through it before you share it. Holster sends nothing itself.";
     /// <summary>The first thing to do on this copy, so its button is the light one.</summary>
-    public bool WantsLoader => Page == null && (!HasData || Tab == 0) && Selected?.Game?.Loader is LoaderState.Missing or LoaderState.Outdated;
+    public bool WantsLoader => Page == null && (!HasData || Tab == 0) && (WantsLibrary || Selected?.Game?.Loader is LoaderState.Missing or LoaderState.Outdated);
     public bool AddIsFirst => !WantsLoader;
-    public string LoaderText => Selected?.Game?.Loader == LoaderState.Outdated ? "Update the mod loader" : "Add the mod loader";
+    public string LoaderText => WantsLibrary ? "Get H3Lib" : Selected?.Game?.Loader == LoaderState.Outdated ? "Update the mod loader" : "Add the mod loader";
     public bool HasOurLoader => Selected?.Game?.Loader is LoaderState.Installed or LoaderState.Outdated;
     public bool CanChangeLoader => Selected?.Game != null && !GameRuns && !Busy;
     public bool CanChange => HasData && !GameRuns && !Busy;
@@ -157,7 +167,7 @@ sealed class MainModel : Observable
             await Try(() =>
             {
                 var found = Find();
-                foreach (var g in found.Games) GameFile.Recover(g.Folder);
+                foreach (var g in found.Games.Where(g => g.Platform == Platform.Venture)) GameFile.Recover(g.Folder);
                 var cutOff = Everywhere(found).Where(p => p.Data != null)
                     .SelectMany(p => new[] { Store(p.Data!).Recover(), Saves(p.Data!).Recover() }).OfType<string>().ToList();
                 return cutOff.Count == 0 ? null : $"“{string.Join("”, “", cutOff)}” was cut off last time, so it has been taken back.";
@@ -193,6 +203,9 @@ sealed class MainModel : Observable
         {
             var (found, contents) = await Task.Run(() =>
             {
+                // One that is open is remembered, so that nobody has to look for its folder.
+                var opened = _setup.OpenRetubed().Except(_libraries, StringComparer.OrdinalIgnoreCase).ToList();
+                if (opened.Count > 0) Settings.Save(_setup.SettingsFile, _libraries = [.. _libraries, .. opened]);
                 var f = Find();
                 var c = new Dictionary<string, Contents>();
                 foreach (var d in Everywhere(f).Select(p => p.Data).OfType<DataFolder>())
@@ -205,7 +218,7 @@ sealed class MainModel : Observable
             });
             if (load != _load) return;   // a newer one is on its way
             _contents = contents;
-            var accounts = Everywhere(found).Select(p => p.Data?.Account).OfType<string>().Distinct().Count();
+            var accounts = Everywhere(found).Select(p => p.Data?.Account).Where(a => !string.IsNullOrEmpty(a)).Distinct().Count();
             var was = _selected;
             Sync(Places, Everywhere(found).Select(p => new PlaceModel(p.Game, p.Data, accounts > 1)).ToList(), p => p.Key, (_, _) => { });
             foreach (var p in Places) p.Note = NoteFor(p);
@@ -255,7 +268,7 @@ sealed class MainModel : Observable
                 var name = $"{p.Manifest.Title} {p.Manifest.Version}";
                 try
                 {
-                    var findings = await Task.Run(() => store.Check(p, place.Game?.Version));
+                    var findings = await Task.Run(() => store.Check(p, place.Game is { Platform: Platform.Venture } g ? g.Version : null));
                     var stops = findings.Where(f => f.Blocks).Select(f => f.Text).ToList();
                     if (stops.Count > 0) { problems.AddRange(stops); continue; }
                     if (findings.Count > 0 && !await Ask($"Install {name}?", findings.Select(f => f.Text).ToList(), "Install anyway")) continue;
@@ -293,6 +306,7 @@ sealed class MainModel : Observable
     async void PutLoaderIn()
     {
         if (Selected?.Game is not { } game || !CanChangeLoader) return;
+        if (WantsLibrary) { _setup.Browse(LibraryPage); return; }
         await Do(() => { GameFile.AddLoader(game.Folder, _setup.GameRuns); return $"The mod loader is in H3VR2 {game.Version}"; }, undo: false);
     }
 
@@ -417,9 +431,9 @@ sealed class MainModel : Observable
 
     public async Task PickLibrary(string folder)
     {
-        if (Venture.LibraryOf(folder) is not { } library)
+        if ((Retubed.FolderOf(folder) ?? Venture.LibraryOf(folder)) is not { } library)
         {
-            Notice = $"H3VR2 isn’t in {folder}. Pick the folder Venture installs games in.";
+            Notice = $"H3VR2 isn’t in {folder}. Pick the folder Venture installs games in, or the one of RETUBED.";
             return;
         }
         Notice = null;
@@ -490,7 +504,7 @@ sealed class MainModel : Observable
         foreach (var f in c?.Mods.LooseFiles ?? []) LooseFiles.Add(f);
         _undoes = c?.Changes.FirstOrDefault(x => x.State == ChangeState.Done)?.What;
         (Title, Subtitle) = Selected == null
-            ? ("H3VR2 wasn’t found", "Venture has it nowhere on this PC that Holster knows of. If it is installed, pick the folder Venture installs games in.")
+            ? ("H3VR2 wasn’t found", "Holster knows of no copy in Venture or RETUBED on this PC. If you have one, pick the folder Venture installs games in, or the one of RETUBED.")
             : Page != null ? Page.Multiplayer?.Headline() ?? (Page.Title, Page.Subtitle)
             : OnMultiplayer ? ("H3MP2", "")   // for the moment until its page is there
             : !HasData || Tab == 0 ? Headline(Selected, c?.Mods.Mods ?? [])
@@ -505,7 +519,7 @@ sealed class MainModel : Observable
             };
         if (GameRuns && HasTabs && Tab is (2 or 3)) Subtitle = "H3VR2 is running. Close it to change this.";
         foreach (var name in new[] { nameof(NothingFound), nameof(HasData), nameof(UndoTip), nameof(HasMods), nameof(HasLoose), nameof(HasStray), nameof(HasTabs), nameof(OnPage), nameof(HasBack), nameof(HasMultiplayer),
-            nameof(WantsLoader), nameof(AddIsFirst), nameof(LoaderText), nameof(HasOurLoader),
+            nameof(WantsLoader), nameof(AddIsFirst), nameof(LoaderText), nameof(HasOurLoader), nameof(DropText), nameof(LogsText),
             nameof(OnMods), nameof(OnProfiles), nameof(OnSaves), nameof(OnHistory), nameof(OnHelp), nameof(ShowsUndo), nameof(HasProfiles), nameof(HasBackups), nameof(HasChanges) }) Raise(name);
         RaiseCan();
     }
@@ -513,6 +527,13 @@ sealed class MainModel : Observable
     (string, string) Headline(PlaceModel p, IReadOnlyList<InstalledMod> mods)
     {
         var where = p.Game == null ? "This folder belongs to none of the copies of the game found on this PC." : $"H3VR2 {p.Game.Version}, with the mod loader.";
+        if (p.Game is { Platform: Platform.Retubed } r)
+        {
+            if (p.Data == null) return ("Turn mods on in RETUBED", $"Do that on its Mods page. It gets BepInEx then, which {r.Title} needs for mods.");
+            where = r.Loader == LoaderState.Off ? $"Mods are off in {r.Title}. Turn them on on its Mods page."
+                : !mods.Any(m => m.Id == "h3lib") ? $"{r.Title} needs H3Lib to run .qmod mods. Get its .zip and add it here."
+                : $"{r.Title}. Its own Mods page has the other BepInEx mods.";
+        }
         if (p.Game?.Loader == LoaderState.Missing)
             return ("No mod loader", $"H3VR2 {p.Game.Version} starts without mods until it has one. Holster adds it to this copy’s file, and can take it out again without a trace.{(GameRuns ? " Close the game first." : "")}");
         if (p.Data == null) return ("Start the game once", $"Venture makes the mod folder of H3VR2 {p.Game!.Version} then.");
@@ -533,6 +554,7 @@ sealed class MainModel : Observable
     string NoteFor(PlaceModel p)
     {
         if (p.Game?.Loader == LoaderState.Missing) return "No mod loader";
+        if (p.Game is { Platform: Platform.Retubed, Loader: LoaderState.Off }) return "Mods are off";
         if (p.Data == null) return "Not started yet";
         var mods = _contents[p.Data.Folder].Mods.Mods;
         return mods.Any(m => m.State == ModState.Broken) ? "Needs attention" : mods.Count == 0 ? "No mods" : mods.Count(m => m.State == ModState.On) is var on and > 0 ? $"{Count(on)} on" : "No mods on";
@@ -546,9 +568,9 @@ sealed class MainModel : Observable
     static Task<List<string>> Users(ModStore store, ModModel mod) => Task.Run(() =>
         store.NeededBy(mod.Id).Where(m => m.State != ModState.Off).Select(m => m.Manifest!.Title).ToList());
 
-    Found Find() => Venture.Find(_setup.VentureRoot, _libraries);
+    Found Find() => Retubed.AddTo(Venture.Find(_setup.VentureRoot, _libraries), _libraries, _setup.RetubedSaves);
 
-    ModStore Store(DataFolder d) => new(d, _setup.History(d), _setup.GameRuns);
+    ModStore Store(DataFolder d) => ModStore.Of(d, _setup.History(d), _setup.GameRuns);
 
     SaveBackups Saves(DataFolder d) => new(d, _setup.History(d), _setup.GameRuns);
 

@@ -29,11 +29,28 @@ sealed class VersionFolder(string folder, string modsFolder)
         foreach (var old in Files(m.Id).Skip(Keep)) File.Delete(old);
     }
 
-    public IReadOnlyList<KeptVersion> Of(Manifest m)
+    /// <summary>A mod that is kept as the .qmod it came in.</summary>
+    public void Add(string id, string qmod)
     {
-        var now = FileOf(m);
+        var to = FileOf(id, qmod);
+        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+        if (!File.Exists(to))
+        {
+            File.Copy(qmod, to + ".new", overwrite: true);
+            File.Move(to + ".new", to);
+        }
+        File.SetLastWriteTimeUtc(to, DateTime.UtcNow);
+        foreach (var old in Files(id).Skip(Keep)) File.Delete(old);
+    }
+
+    public IReadOnlyList<KeptVersion> Of(Manifest m) => Kept(m.Id, FileOf(m));
+
+    public IReadOnlyList<KeptVersion> Of(string id, string qmod) => Kept(id, FileOf(id, qmod));
+
+    List<KeptVersion> Kept(string id, string now)
+    {
         var found = new List<KeptVersion>();
-        foreach (var f in Files(m.Id))
+        foreach (var f in Files(id))
         {
             try
             {
@@ -50,6 +67,8 @@ sealed class VersionFolder(string folder, string modsFolder)
 
     IEnumerable<string> Files(string id) => !Directory.Exists(Path.Combine(folder, id)) ? []
         : Directory.GetFiles(Path.Combine(folder, id), "*.qmod").OrderByDescending(File.GetLastWriteTimeUtc);
+
+    string FileOf(string id, string qmod) => Path.Combine(folder, id, Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(qmod)))[..16] + ".qmod");
 
     /// <summary>Named after the content, since builds under test often have the same version.</summary>
     string FileOf(Manifest m)

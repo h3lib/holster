@@ -19,9 +19,10 @@ public sealed record ModList(IReadOnlyList<InstalledMod> Mods, IReadOnlyList<str
 public sealed record Finding(bool Blocks, string Text);
 
 /// <summary>The mods in one data folder. Every change can be undone.</summary>
-public sealed class ModStore
+public class ModStore
 {
-    readonly string _root;
+    private protected string Root { get; }
+    private protected VersionFolder Kept => _versions;
     readonly History _history;
     readonly VersionFolder _versions;
     readonly ProfileFolder _profiles;
@@ -29,11 +30,15 @@ public sealed class ModStore
     /// <param name="historyFolder">Where the old files are kept. Each data folder needs its own.</param>
     public ModStore(DataFolder data, string historyFolder, Func<bool>? gameIsRunning = null)
     {
-        _root = data.ModData;
-        _history = new History(_root, historyFolder, gameIsRunning ?? GameIsRunning);
-        _versions = new VersionFolder(Path.Combine(historyFolder, "versions"), Path.Combine(_root, "Mods"));
+        Root = data.ModData;
+        _history = new History(Root, historyFolder, gameIsRunning ?? GameIsRunning);
+        _versions = new VersionFolder(Path.Combine(historyFolder, "versions"), Path.Combine(Root, "Mods"));
         _profiles = new ProfileFolder(Path.Combine(historyFolder, "profiles"));
     }
+
+    /// <summary>The right one for what runs the game.</summary>
+    public static ModStore Of(DataFolder data, string historyFolder, Func<bool>? gameIsRunning = null) => data.Platform == Platform.Retubed
+        ? new RetubedStore(data, historyFolder, gameIsRunning) : new ModStore(data, historyFolder, gameIsRunning);
 
     /// <summary>The usual place for the old files. The end of its name keeps a copy of Venture's folder apart from the real one.</summary>
     public static string DefaultHistory(DataFolder data)
@@ -47,7 +52,7 @@ public sealed class ModStore
     {
         var found = Process.GetProcessesByName("venture-runtime");
         foreach (var p in found) p.Dispose();
-        return found.Length > 0;
+        return found.Length > 0 || Retubed.GameIsRunning();
     }
 
     public IReadOnlyList<Change> Changes() => _history.Changes();
@@ -56,7 +61,7 @@ public sealed class ModStore
     /// <summary>Call this at the start. Gives the name of a change that was cut off and is now taken back, or null.</summary>
     public string? Recover() => _history.Recover();
 
-    public ModList List()
+    public virtual ModList List()
     {
         var mods = Folders("Mods").Where(id => File.Exists(Full(ModFolder.Kept(id, "mod.json"))))
             .Select(ReadMod).OrderBy(m => m.Manifest?.Title ?? m.Id, StringComparer.CurrentCultureIgnoreCase).ToList();
@@ -71,9 +76,10 @@ public sealed class ModStore
 
     /// <summary>What speaks against installing a mod here.</summary>
     /// <param name="gameVersion">The version of the game these mods are for, if known.</param>
-    public IReadOnlyList<Finding> Check(ModPackage package, string? gameVersion = null)
+    public virtual IReadOnlyList<Finding> Check(ModPackage package, string? gameVersion = null)
     {
         var m = package.Manifest;
+        if (package.IsForRetubed) return [new(true, "This is H3Lib for RETUBED. This copy of the game needs h3lib.qmod from the same page.")];
         var found = new List<Finding>();
         var others = List().Mods.Where(o => !Same(o.Id, m.Id)).ToList();
 
@@ -94,20 +100,27 @@ public sealed class ModStore
                 found.Add(new(true, $"{other.Manifest!.Title} already puts a file at {ModFolder.CopyTarget(c.Destination)}. Remove that mod first."));
         }
 
+        found.AddRange(Needs(m));
+        found.AddRange(Newer(m));
+        return found;
+    }
+
+    private protected IEnumerable<Finding> Needs(Manifest m)
+    {
+        var others = List().Mods.Where(o => !Same(o.Id, m.Id)).ToList();
         foreach (var d in m.Dependencies!)
         {
             var needs = $"{m.Title} needs {d.Id}{(string.IsNullOrWhiteSpace(d.Version) ? "" : " " + d.Version)}";
             var have = others.FirstOrDefault(o => Same(o.Id, d.Id));
-            if (have?.Manifest == null) found.Add(new(false, needs + ", which isn't installed."));
+            if (have?.Manifest == null) yield return new(false, needs + ", which isn't installed.");
             else if (VersionRange.Contains(d.Version, have.Manifest.Version) == false)
-                found.Add(new(false, $"{needs}; {have.Manifest.Version} is installed."));
-            else if (have.State != ModState.On) found.Add(new(false, needs + ", which isn't on."));
+                yield return new(false, $"{needs}; {have.Manifest.Version} is installed.");
+            else if (have.State != ModState.On) yield return new(false, needs + ", which isn't on.");
         }
-
-        if (Installed(m.Id) is { Manifest: { } now } && VersionRange.Compare(m.Version, now.Version) < 0)
-            found.Add(new(false, $"{m.Title} {now.Version} is installed, which is newer than {m.Version}."));
-        return found;
     }
+
+    private protected IEnumerable<Finding> Newer(Manifest m) => Installed(m.Id) is { Manifest: { } now } && VersionRange.Compare(m.Version, now.Version) < 0
+        ? [new(false, $"{m.Title} {now.Version} is installed, which is newer than {m.Version}.")] : [];
 
     /// <summary>The installed mods that need this one.</summary>
     public IReadOnlyList<InstalledMod> NeededBy(string id) =>
@@ -121,46 +134,55 @@ public sealed class ModStore
         var change = _history.Run($"Install {m.Title} {m.Version}", () =>
         {
             if (Check(package).FirstOrDefault(f => f.Blocks) is { } no) throw new ModException(no.Text);
-            var old = Installed(m.Id);
-            var on = old?.State != ModState.Off;
             var files = new Dictionary<string, byte[]?>(StringComparer.OrdinalIgnoreCase);
-
-            // A file the user changed since the last version, such as a settings file, stays theirs.
-            var changed = (old?.Manifest?.FileCopies ?? []).Where(c => IsChanged(m.Id, c)).Select(c => ModFolder.CopyTarget(c.Destination)!)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            if (old != null) TakeOut(old, files);
-
-            files[ModFolder.Kept(m.Id, "mod.json")] = package.ManifestJson;
-            foreach (var name in m.AllFiles()) files[ModFolder.Kept(m.Id, name)] = package[name];
-            foreach (var (folder, name) in m.Loaded()) Place(files, folder, name, package[name], on);
-            foreach (var c in m.FileCopies!)
-            {
-                var to = ModFolder.CopyTarget(c.Destination)!;
-                if (!changed.Contains(to)) files[to] = package[c.Name];
-            }
-            files[ModFolder.State] = NewState((m.Id, on));
+            PlanInstall(package, files);
             return files;
         });
         KeepVersion(m.Id);
         return change;
     }
 
-    void KeepVersion(string id)
+    private protected virtual void PlanInstall(ModPackage package, Dictionary<string, byte[]?> files)
+    {
+        var m = package.Manifest;
+        var old = Installed(m.Id);
+        var on = old?.State != ModState.Off;
+
+        // A file the user changed since the last version, such as a settings file, stays theirs.
+        var changed = (old?.Manifest?.FileCopies ?? []).Where(c => IsChanged(m.Id, c)).Select(c => ModFolder.CopyTarget(c.Destination)!)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (old != null) TakeOut(old, files);
+
+        files[ModFolder.Kept(m.Id, "mod.json")] = package.ManifestJson;
+        foreach (var name in m.AllFiles()) files[ModFolder.Kept(m.Id, name)] = package[name];
+        foreach (var (folder, name) in m.Loaded()) Place(files, folder, name, package[name], on);
+        foreach (var c in m.FileCopies!)
+        {
+            var to = ModFolder.CopyTarget(c.Destination)!;
+            if (!changed.Contains(to)) files[to] = package[c.Name];
+        }
+        SetState(files, (m.Id, on));
+    }
+
+    private protected virtual void KeepVersion(string id)
     {
         try { if (Installed(id)?.Manifest is { } m) _versions.Add(m); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // no reason to stop an installation
     }
 
     /// <summary>The builds of a mod that can be put back with <see cref="Install"/>, the newest first.</summary>
-    public IReadOnlyList<KeptVersion> Versions(string id) => Installed(id)?.Manifest is { } m ? _versions.Of(m) : [];
+    public virtual IReadOnlyList<KeptVersion> Versions(string id) => Installed(id)?.Manifest is { } m ? _versions.Of(m) : [];
 
     /// <summary>The mods' settings files, also one that a known mod hasn't made yet.</summary>
     public IReadOnlyList<SettingsFile> SettingsFiles()
     {
-        var ids = Folders("Mods").ToList();
-        return Files("").Where(IsSettings).Union(ids.Where(KnownSettings.All.ContainsKey).Select(id => id + ".cfg"), StringComparer.OrdinalIgnoreCase)
-            .Select(f => new SettingsFile(Full(f), SettingsFile.Owner(f, ids))).ToList();
+        var ids = List().Mods.Select(m => m.Id).ToList();
+        return Files(SettingsPlace).Where(IsSettings).Union(ids.Where(KnownSettings.All.ContainsKey).Select(id => id + ".cfg"), StringComparer.OrdinalIgnoreCase)
+            .Select(f => new SettingsFile(Full(SettingsPlace + f), SettingsFile.Owner(f, ids))).ToList();
     }
+
+    /// <summary>The folder of the .cfg files, with a / at the end.</summary>
+    private protected virtual string SettingsPlace => "";
 
     static bool IsSettings(string file) => file.EndsWith(".cfg", StringComparison.OrdinalIgnoreCase);
 
@@ -172,7 +194,7 @@ public sealed class ModStore
     public void DeleteProfile(string name) => _profiles.Delete(name);
 
     Profile Now(string name) => new(name, List().Mods.Where(m => m.State != ModState.Off).Select(m => m.Id).ToList(),
-        Files("").Where(IsSettings).ToDictionary(f => f, f => Bytes(f)!));
+        Files(SettingsPlace).Where(IsSettings).ToDictionary(f => f, f => Bytes(SettingsPlace + f)!));
 
     /// <summary>Switches every mod as it was in the profile, and puts the settings back. Mods it doesn't know go off.</summary>
     public Change? UseProfile(string name)
@@ -189,15 +211,15 @@ public sealed class ModStore
                 if (m.State != (on ? ModState.On : ModState.Off)) Switch(files, m, on);
                 states.Add((m.Id, on));
             }
-            files[ModFolder.State] = NewState([.. states]);
+            SetState(files, [.. states]);
             foreach (var (file, content) in p.Settings)
-                if (SafePath.IsName(file) && IsSettings(file)) files[file] = content;
+                if (SafePath.IsName(file) && IsSettings(file)) files[SettingsPlace + file] = content;
             return files;
         });
     }
 
     /// <summary>The mods a profile wants on that aren't installed.</summary>
-    public IReadOnlyList<string> MissingFrom(Profile p) => p.On.Except(Folders("Mods"), StringComparer.OrdinalIgnoreCase).ToList();
+    public IReadOnlyList<string> MissingFrom(Profile p) => p.On.Except(List().Mods.Select(m => m.Id), StringComparer.OrdinalIgnoreCase).ToList();
 
     /// <summary>Whether the same mods are on, and whether the settings are the same too.</summary>
     public (bool Mods, bool Settings) Matches(Profile p)
@@ -216,12 +238,12 @@ public sealed class ModStore
             var m = Need(id);
             var files = new Dictionary<string, byte[]?>(StringComparer.OrdinalIgnoreCase);
             Switch(files, m, on);
-            files[ModFolder.State] = NewState((m.Id, on));
+            SetState(files, (m.Id, on));
             return files;
         });
     }
 
-    void Switch(Dictionary<string, byte[]?> files, InstalledMod m, bool on)
+    private protected virtual void Switch(Dictionary<string, byte[]?> files, InstalledMod m, bool on)
     {
         var manifest = m.Manifest ?? throw new ModException($"{m.Id} can't be switched: {m.Problem}");
         foreach (var (folder, name) in manifest.Loaded())
@@ -241,15 +263,15 @@ public sealed class ModStore
             var m = Need(id);
             var files = new Dictionary<string, byte[]?>(StringComparer.OrdinalIgnoreCase);
             TakeOut(m, files);
-            files[ModFolder.State] = NewState((m.Id, null));
+            SetState(files, (m.Id, null));
             return files;
         });
     }
 
-    void TakeOut(InstalledMod m, Dictionary<string, byte[]?> files)
+    private protected virtual void TakeOut(InstalledMod m, Dictionary<string, byte[]?> files)
     {
         var kept = Directory.GetFiles(Full("Mods/" + m.Id), "*", SearchOption.AllDirectories)
-            .Select(f => Path.GetRelativePath(_root, f).Replace('\\', '/')).ToList();
+            .Select(f => Path.GetRelativePath(Root, f).Replace('\\', '/')).ToList();
         foreach (var file in kept) files[file] = null;
 
         // Without a readable mod.json, the libraries in the mod's own folder tell which files it has in the loader's.
@@ -306,8 +328,10 @@ public sealed class ModStore
             : new InstalledMod(id, m, ModState.Broken, $"The game loads a different build of {different.Name} than the installed one.");
     }
 
+    private protected virtual void SetState(Dictionary<string, byte[]?> files, params (string Id, bool? On)[] changes) => files[ModFolder.State] = NewState(changes);
+
     /// <summary>state.json with some mods changed, or taken out if on is null. H3VR2 Mod Manager keeps this file too.</summary>
-    byte[] NewState(params (string Id, bool? On)[] changes)
+    byte[] NewState((string Id, bool? On)[] changes)
     {
         JsonObject state;
         // A damaged one is started anew. The old one is in the history.
@@ -327,7 +351,7 @@ public sealed class ModStore
 
     static bool Same(string a, string b) => a.Equals(b, StringComparison.OrdinalIgnoreCase);
 
-    string Full(string path) => Path.Combine(_root, path.Replace('/', Path.DirectorySeparatorChar));
+    private protected string Full(string path) => Path.Combine(Root, path.Replace('/', Path.DirectorySeparatorChar));
 
     byte[]? Bytes(string path) => File.Exists(Full(path)) ? File.ReadAllBytes(Full(path)) : null;
 

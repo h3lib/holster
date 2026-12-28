@@ -10,7 +10,7 @@ sealed class PlaceModel(GameCopy? game, DataFolder? data, bool nameAccount) : Ob
     public GameCopy? Game { get; } = game;
     public DataFolder? Data { get; } = data;
     public string Key { get; } = $"{game?.Folder}|{game?.Loader}|{data?.Folder}";
-    public string Name { get; } = (game?.Version ?? "Other data") + (nameAccount && data != null ? $" ({data.Account})" : "");
+    public string Name { get; } = (game == null ? "Other data" : game.Platform == Platform.Retubed ? game.Title : game.Version) + (nameAccount && data is { Account.Length: > 0 } ? $" ({data.Account})" : "");
     public string Tip { get; } = (game?.Folder ?? data?.Folder)!;
     public string Note { get => _note; set => Set(ref _note, value); }
 }
@@ -32,7 +32,7 @@ sealed class ModModel : Observable
 
     public string Id => _mod.Id;
     public string Title => _mod.Manifest?.Title ?? _mod.Id;
-    public string? Version => _mod.Manifest?.Version;
+    public string? Version => _mod.Manifest?.Version is { Length: > 0 } v ? v : null;
     public string? Author => _mod.Manifest?.Author is { Length: > 0 } a ? "by " + a : null;
     public string? Description => Readable(_mod.Manifest?.Description);
     public string? Problem => _mod.Problem;

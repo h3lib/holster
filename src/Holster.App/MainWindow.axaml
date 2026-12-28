@@ -141,7 +141,7 @@
               </StackPanel>
             </Border>
 
-            <TextBlock Classes="dim small" Margin="0,16,0,0" Text="You can also drop .qmod files anywhere in this window." IsVisible="{Binding OnMods}" />
+            <TextBlock Classes="dim small" Margin="0,16,0,0" Text="{Binding DropText}" IsVisible="{Binding OnMods}" />
           </StackPanel>
         </ScrollViewer>
       </Border>

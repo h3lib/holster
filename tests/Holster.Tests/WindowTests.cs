@@ -23,7 +23,7 @@ public sealed class WindowTests : IDisposable
     static readonly HeadlessUnitTestSession Session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
     readonly FakePc _pc = new();
     readonly HashSet<int> _open = [];
-    readonly List<string> _started = [];
+    readonly List<string> _started = [], _openRetubed = [], _browsed = [];
     bool _firewall;
     Machine _machine => new(() => [new("100.64.0.9", "For friends in your Tailscale network"), new("192.168.1.9", "For players on your home network")],
         _open.Contains, _ => _firewall, _ => Task.FromResult(_firewall = true), g => _started.Add(g.Version));
@@ -33,7 +33,8 @@ public sealed class WindowTests : IDisposable
     Task Run(Func<MainWindow, MainModel, Task> test) => Session.Dispatch(async () =>
     {
         var model = new MainModel(new Setup(_pc.Root, d => d.Folder == _pc.Data.Folder ? _pc.HistoryFolder : d.Folder + "-history",
-            Path.Combine(_pc.Top, "settings.json"), () => _pc.GameRuns, _machine));
+            Path.Combine(_pc.Top, "settings.json"), () => _pc.GameRuns, _machine)
+            { RetubedSaves = Path.Combine(_pc.Top, "retubed-saves"), OpenRetubed = () => _openRetubed, Browse = _browsed.Add });
         var window = new MainWindow(model);
         window.Show();
         await Until(() => model.Title != "");
@@ -91,6 +92,60 @@ public sealed class WindowTests : IDisposable
             Assert.Empty(model.Mods);
             await Task.Delay(20);
             Shot(window, "no-loader");
+        });
+    }
+
+    [Fact]
+    public Task Shows_RETUBED_next_to_Venture_and_installs_there()
+    {
+        _pc.Store.Install(_pc.Mod("h3mp2"));
+        var retubed = new FakeRetubed(_pc);
+        return Run(async (window, model) =>
+        {
+            Assert.Single(model.Places);
+            await model.PickLibrary(Path.Combine(_pc.Top, "RETUBED"));
+            Assert.Equal(["20261210B: 1 mod on", "RETUBED 0.3.4: No mods"], model.Places.Select(p => $"{p.Name}: {p.Note}"));
+            Assert.True(model.HasMultiplayer);
+            model.Selected = model.Places[1];
+            Assert.False(model.HasMultiplayer);
+            Assert.False(model.HasOurLoader);
+            Shot(window, "retubed-empty");
+            Click(window, Find<Button>(window, "Get H3Lib"));
+            Assert.Single(_browsed);
+
+            await model.Add([retubed.Shared("tunr"), retubed.Library()]);
+            Assert.Null(model.Notice);
+            Assert.Null(model.Question);
+            Assert.Equal("2 mods on", model.Title);
+            Assert.False(model.WantsLoader);
+            Shot(window, "retubed");
+            await model.Add([_pc.Qmod(new { id = "old", name = "Old", version = "1.0.0", modFiles = new[] { "libold.so" } }, ("libold.so", FakePc.So()))]);
+            Assert.Contains("only works in the Quest version", model.Notice);
+            Shot(window, "retubed-quest-only");
+
+            Click(window, Find<ToggleButton>(window, "TUNR"));
+            await Until(() => model.Toast == "TUNR is off");
+            Assert.True(retubed.Has("holster/off/tunr.qmod"));
+            Click(window, Find<Button>(window, "Undo"));
+            await Until(() => retubed.Has("plugins/tunr.qmod"));
+            model.Tab = 5;
+            Shot(window, "retubed-help");
+        });
+    }
+
+    [Fact]
+    public Task Remembers_a_RETUBED_that_was_open()
+    {
+        _openRetubed.Add(new FakeRetubed(_pc, modsOn: false).Folder);
+        return Run(async (window, model) =>
+        {
+            _openRetubed.Clear();
+            await model.Reload();
+            Assert.Equal("RETUBED 0.3.4: Mods are off", model.Places.Select(p => $"{p.Name}: {p.Note}").Last());
+            model.Selected = model.Places[^1];
+            Assert.Equal("Turn mods on in RETUBED", model.Title);
+            Assert.False(model.WantsLoader);
+            Shot(window, "retubed-mods-off");
         });
     }
 

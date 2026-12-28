@@ -69,7 +69,7 @@ sealed partial class MainWindow : Window
 
     static List<string> Dropped(DragEventArgs e) =>
         (e.DataTransfer.TryGetFiles() ?? []).Select(f => f.TryGetLocalPath()).OfType<string>()
-            .Where(f => f.EndsWith(".qmod", StringComparison.OrdinalIgnoreCase)).ToList();
+            .Where(f => f.EndsWith(".qmod", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)).ToList();
 
     void ShowDropHint(bool on) => DropHint.IsVisible = on;
 
@@ -79,14 +79,14 @@ sealed partial class MainWindow : Window
         {
             Title = "Add mods",
             AllowMultiple = true,
-            FileTypeFilter = [new FilePickerFileType("Mods (.qmod)") { Patterns = ["*.qmod"] }],
+            FileTypeFilter = [new FilePickerFileType("Mods (.qmod) and H3Lib for RETUBED (.zip)") { Patterns = ["*.qmod", "*.zip"] }],
         });
         await _model.Add(files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList());
     }
 
     async void OnPickFolder(object? sender, RoutedEventArgs e)
     {
-        var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "The folder Venture installs games in" });
+        var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "The folder Venture installs games in, or the one of RETUBED" });
         if (picked.Count > 0 && picked[0].TryGetLocalPath() is { } folder) await _model.PickLibrary(folder);
     }
 }

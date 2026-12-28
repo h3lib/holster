@@ -1,8 +1,14 @@
 # Holster
 
-An open source mod manager for H3VR2 on PC, played through Venture. MIT licence. Not affiliated with the game's developers or Venture.
+An open source mod manager for H3VR2 on PC. MIT licence. Not affiliated with the game's developers, Venture or RETUBED.
 
-The mod loader is new. On Meta's simulator with Venture 0.2.5 it has run in H3VR2 20261221A with eight mods, alone and together, among them
+| Game | Support |
+|---|---|
+| Venture | yes |
+| [RETUBED](https://github.com/TimBuckrue/RETUBED) | new, see [below](#retubed) |
+| The official PC version | planned, once it is out |
+
+The mod loader is for Venture and is new. On Meta's simulator with Venture 0.2.5 it has run in H3VR2 20261221A with eight mods, alone and together, among them
 H3MP2 1.0.1 and Cursed 1.5.0: all start and reach the hub. Hosting with H3MP2 1.0.1 was switched on, off and to another port in the
 running game, and a player on another PC joined. Not tried yet: a real session, joining through Holster, H3MP2 1.2.0, mods in `libs` and `mods`,
 and a real headset.
@@ -41,7 +47,30 @@ Uninstalling, in Windows' settings, leaves your mods, the mod loader in the game
 
 ## Use
 
-Pick a copy of the game on the left. Add mods with the button or drop `.qmod` files into the window; Ctrl+Z undoes.
+Pick a copy of the game on the left. If one is missing, use "Add a game folder". Add mods with the button or drop `.qmod` files into the window; Ctrl+Z undoes.
+
+### RETUBED
+
+Holster finds RETUBED when it is open. You can also pick its folder.
+
+1. Turn mods on on RETUBED's Mods page.
+2. Get `H3Lib-H3Lib-<version>.zip` from the [H3Lib releases](https://github.com/h3lib/h3lib/releases) and add it in Holster.
+3. Add `.qmod` mods.
+
+What works there:
+
+- Mods that use the shared H3Lib. Holster says so if a mod only works in the Quest version.
+- Switching, removing, undo, settings, profiles, save backups and logs.
+
+What doesn't:
+
+- The H3MP2 page.
+- Other BepInEx mods. Use RETUBED's own Mods page for those. Holster doesn't touch them.
+
+Tried on a copy of RETUBED 0.3.4's mod folder with H3Lib 0.16.0 and TUNR. RETUBED's own code still found H3Lib after each step. The game
+hasn't been started yet with mods that Holster installed there.
+
+### Building it
 
 To build it (needs the .NET 10 SDK and Visual Studio's C++ build tools), into the folder `out`:
 
@@ -51,7 +80,7 @@ dotnet publish src/Holster.App -c Release -r win-x64 -o out
 
 `installer\build.ps1` builds the installer too, into `out\setup`. It fetches Inno Setup as a NuGet package.
 
-`Holster.exe --venture <folder>` works on a copy of Venture's data folder. There is a command line too:
+`Holster.exe --venture <folder>` works on a copy of Venture's data folder. There is a command line too (`--retubed <folder>` for RETUBED):
 
 ```powershell
 dotnet run --project src/Holster.Cli -- list
@@ -90,6 +119,7 @@ Any `key=value` line in `<mod id>.cfg` gets a control, and a comment after it he
 | Path | What |
 |---|---|
 | `src/Holster.Core/Venture.cs` | finds the game's copies and their data; only reads |
+| `src/Holster.Core/Retubed.cs`, `RetubedStore.cs` | the same for RETUBED, and the mods in it |
 | `src/Holster.Core/GameFile.cs`, `loader/` | the mod loader, and how it gets into the game's file |
 | `src/Holster.Core/ModPackage.cs`, `Manifest.cs` | read and check a `.qmod` |
 | `src/Holster.Core/ModStore.cs` | the mods in one data folder: list, check, install, switch, remove |
@@ -114,3 +144,11 @@ What is known about the folders, seen with Venture 0.2.5 and the H3MP2 loader 0.
 - `<Venture>\data\users\<account>\com.rustltd.h3vr2@<the copy's folder name>` is its data. One without `@` belongs to no copy we can name.
 - In its `external\ModData\com.rustltd.h3vr2`, `Mods\<id>` has the installed files and `Modloader\early_mods`, `mods` and `libs` what the
   loader reads. A mod is on if its files are there. Files of a mod that is off are in `Modloader\off`, as the MODR vendo app does it.
+
+And with RETUBED 0.3.4, below its `recompdata\mods\BepInEx`:
+
+- `plugins` has the mods that are on. A `.qmod` may be anywhere in it. H3Lib is the folder with `H3Lib.PC.dll`.
+- `disabled\<name>\plugins` has plugins that are off. RETUBED's Mods page uses it, so Holster puts H3Lib there too.
+- `holster\off` has the `.qmod` files that are off.
+- `config\H3Lib` has the settings of H3Lib and its mods.
+- The saves are in `%USERPROFILE%\AppData\LocalLow\RETUBED\RETUBED`, the same for every copy of RETUBED.

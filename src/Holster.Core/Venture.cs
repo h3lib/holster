@@ -3,21 +3,29 @@ using System.Text.Json;
 
 namespace Holster;
 
-/// <summary>Installed is Holster's own; Other is that of H3VR2 Mod Manager, which works as well.</summary>
-public enum LoaderState { Missing, Installed, Outdated, Other, Unknown }
+/// <summary>What runs the game. The official PC version gets a line here once it exists.</summary>
+public enum Platform { Venture, Retubed }
+
+/// <summary>Installed is Holster's own; Other is that of H3VR2 Mod Manager or RETUBED, which work as well. Off: RETUBED starts without mods.</summary>
+public enum LoaderState { Missing, Installed, Outdated, Other, Off, Unknown }
 
 /// <summary>One copy of the game on this PC. Venture keeps a folder for each version.</summary>
-public sealed record GameCopy(string Folder, string Version, LoaderState Loader, IReadOnlyList<DataFolder> Data)
+public sealed record GameCopy(string Folder, string Version, LoaderState Loader, IReadOnlyList<DataFolder> Data, Platform Platform = Platform.Venture)
 {
+    public string Title => $"{(Platform == Platform.Retubed ? "RETUBED" : "H3VR2")} {Version}".TrimEnd();
     public string Name => Path.GetFileName(Folder);
     public bool LoadsMods => Loader is LoaderState.Installed or LoaderState.Outdated or LoaderState.Other;
 }
 
 /// <summary>What one account has for one copy of the game: its saves, settings and mods.</summary>
-public sealed record DataFolder(string Folder, string Account)
+public sealed record DataFolder(string Folder, string Account, Platform Platform = Platform.Venture)
 {
     public string Name => Path.GetFileName(Folder);
-    public string ModData => Path.Combine(Folder, "external", "ModData", ModFolder.Package);
+    public string ModData => Platform == Platform.Retubed ? Path.Combine(Folder, "mods", "BepInEx") : Path.Combine(Folder, "external", "ModData", ModFolder.Package);
+    /// <summary>Where the mods' .cfg files are.</summary>
+    public string Settings => Platform == Platform.Retubed ? Path.Combine(ModData, "config", "H3Lib") : ModData;
+    /// <summary>The saves are somewhere below it.</summary>
+    public string SaveFolder { get; init; } = Folder;
 }
 
 /// <param name="OtherData">Data folders that belong to no copy of the game found here, such as those of a deleted version.</param>

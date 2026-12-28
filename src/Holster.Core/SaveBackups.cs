@@ -10,10 +10,12 @@ public sealed class SaveBackups(DataFolder data, string folder, Func<bool> gameI
 {
     const int KeepAutomatic = 10;
     const string TimeFormat = "yyyy-MM-dd_HH-mm-ss";
-    static readonly string[] Parts = ["external-data/files/SaveData", "external-data/files/Vault", "shared_prefs"];
+    static readonly string[] OfVenture = ["external-data/files/SaveData", "external-data/files/Vault", "shared_prefs"], OfRetubed = ["SaveData", "Vault"];
+
+    string[] Parts => data.Platform == Platform.Retubed ? OfRetubed : OfVenture;
 
     readonly string _zips = Path.Combine(folder, "saves");
-    readonly History _history = new(data.Folder, Path.Combine(folder, "saves", "restoring"), gameIsRunning);
+    readonly History _history = new(data.SaveFolder, Path.Combine(folder, "saves", "restoring"), gameIsRunning);
 
     public IReadOnlyList<Backup> All() => !Directory.Exists(_zips) ? [] : Directory.GetFiles(_zips, "*.zip").Select(f =>
         {
@@ -70,9 +72,9 @@ public sealed class SaveBackups(DataFolder data, string folder, Func<bool> gameI
 
     IEnumerable<string> Current() => Parts.Where(p => Directory.Exists(Full(p)))
         .SelectMany(p => Directory.GetFiles(Full(p), "*", SearchOption.AllDirectories))
-        .Select(f => Path.GetRelativePath(data.Folder, f).Replace('\\', '/')).Where(f => !f.EndsWith(".holster-new"));
+        .Select(f => Path.GetRelativePath(data.SaveFolder, f).Replace('\\', '/')).Where(f => !f.EndsWith(".holster-new"));
 
-    static bool SameAs(string zip, Dictionary<string, byte[]> now)
+    bool SameAs(string zip, Dictionary<string, byte[]> now)
     {
         try
         {
@@ -82,7 +84,7 @@ public sealed class SaveBackups(DataFolder data, string folder, Func<bool> gameI
         catch (Exception e) when (e is InvalidDataException or IOException) { return false; }
     }
 
-    static Dictionary<string, byte[]> Read(string file)
+    Dictionary<string, byte[]> Read(string file)
     {
         using var zip = ZipFile.OpenRead(file);
         var found = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
@@ -98,5 +100,5 @@ public sealed class SaveBackups(DataFolder data, string folder, Func<bool> gameI
         return found;
     }
 
-    string Full(string path) => Path.Combine(data.Folder, path.Replace('/', Path.DirectorySeparatorChar));
+    string Full(string path) => Path.Combine(data.SaveFolder, path.Replace('/', Path.DirectorySeparatorChar));
 }
