@@ -67,8 +67,13 @@ What doesn't:
 - The H3MP2 page.
 - Other BepInEx mods. Use RETUBED's own Mods page for those. Holster doesn't touch them.
 
-Tried on a copy of RETUBED 0.3.4's mod folder with H3Lib 0.16.0 and TUNR. RETUBED's own code still found H3Lib after each step. The game
-hasn't been started yet with mods that Holster installed there.
+Tried with RETUBED 0.3.4 on Meta's simulator:
+
+- Holster updated H3Lib to 0.16.0.
+- The game started. H3Lib loaded, and so did TUNR, a mod for tuning guns.
+- TUNR changed a gun and put it back to normal.
+
+Not tried yet: a real headset.
 
 ### Building it
 
