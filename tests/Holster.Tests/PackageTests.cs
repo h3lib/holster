@@ -41,6 +41,16 @@ public sealed class PackageTests : IDisposable
         Assert.Contains("libm.so is missing", Refused(new { id = "m", version = "1.0.0", modFiles = new[] { "libm.so" } }));
 
     [Fact]
+    public void A_mod_with_its_models_inside_may_be_big()
+    {
+        var big = new byte[300 * 1024 * 1024];
+        FakePc.So().CopyTo(big, 0);
+        big[^1] = 7;
+        var read = ModPackage.Read(_pc.Qmod(new { id = "m", version = "1.0.0", modFiles = new[] { "libm.so" } }, ("libm.so", big)))["libm.so"];
+        Assert.True(big.AsSpan().SequenceEqual(read));
+    }
+
+    [Fact]
     public void A_library_for_a_PC_is_refused()
     {
         var x64 = FakePc.So();

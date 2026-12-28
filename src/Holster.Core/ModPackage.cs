@@ -5,7 +5,7 @@ namespace Holster;
 /// <summary>A .qmod file, read into memory and checked.</summary>
 public sealed class ModPackage
 {
-    const int MaxFile = 256 * 1024 * 1024;
+    const int MaxFile = 1024 * 1024 * 1024;
 
     readonly Dictionary<string, byte[]> _files = new(StringComparer.OrdinalIgnoreCase);
 
@@ -40,15 +40,16 @@ public sealed class ModPackage
         var entry = zip.Entries.FirstOrDefault(e => e.FullName.Replace('\\', '/').Equals(name, StringComparison.OrdinalIgnoreCase))
             ?? throw new ModException($"This isn't a complete mod: {name} is missing.");
         using var from = entry.Open();
-        using var to = new MemoryStream();
+        using var to = new MemoryStream((int)Math.Clamp(entry.Length, 0, MaxFile));
         var buffer = new byte[81920];
         // The size in the zip's own list can lie, so count what really comes out.
         for (int n; (n = from.Read(buffer)) > 0;)
         {
-            if (to.Length + n > MaxFile) throw new ModException($"{name} is too big for a mod file.");
+            if (to.Length + n > MaxFile) throw new ModException($"{name} is bigger than 1 GB, which is too big for a mod file.");
             to.Write(buffer, 0, n);
         }
-        return to.ToArray();
+        // Big mods have hundreds of MB, so no second copy if it isn't needed.
+        return to.GetBuffer().Length == to.Length ? to.GetBuffer() : to.ToArray();
     }
 
     static bool IsArm64Library(byte[] f) =>
