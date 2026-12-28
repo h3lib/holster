@@ -189,7 +189,7 @@ sealed class History(string root, string folder, Func<bool> gameIsRunning)
 
     string Full(string path) => Path.Combine(root, path.Replace('/', Path.DirectorySeparatorChar));
 
-    string? Hash(string path) => File.Exists(Full(path)) ? Hash(File.ReadAllBytes(Full(path))) : null;
+    string? Hash(string path) => File.Exists(Full(path)) ? Convert.ToHexStringLower(BigFile.Hash(Full(path))) : null;
 
     static string? Hash(byte[]? content) => content == null ? null : Convert.ToHexStringLower(SHA256.HashData(content));
 

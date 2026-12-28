@@ -147,6 +147,21 @@ public sealed class StoreTests : IDisposable
     }
 
     [Fact]
+    public void Looking_at_the_mods_does_not_load_big_files()
+    {
+        var big = new string('x', 30_000_000);
+        _pc.Store.Install(_pc.Mod("big", build: big));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(ModState.On, _pc.Installed("big")!.State);
+        Assert.Single(_pc.Store.Versions("big"));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 10_000_000);
+
+        // As long, and different only at its end.
+        _pc.Write("Modloader/early_mods/libbig.so", FakePc.So("big1.0.0" + big[..^1] + "y"));
+        Assert.Contains("different build", _pc.Installed("big")!.Problem);
+    }
+
+    [Fact]
     public void Damage_is_shown_and_switching_on_repairs_it()
     {
         _pc.Store.Install(_pc.Mod("tunr"));

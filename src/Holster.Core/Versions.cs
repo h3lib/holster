@@ -68,14 +68,14 @@ sealed class VersionFolder(string folder, string modsFolder)
     IEnumerable<string> Files(string id) => !Directory.Exists(Path.Combine(folder, id)) ? []
         : Directory.GetFiles(Path.Combine(folder, id), "*.qmod").OrderByDescending(File.GetLastWriteTimeUtc);
 
-    string FileOf(string id, string qmod) => Path.Combine(folder, id, Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(qmod)))[..16] + ".qmod");
+    string FileOf(string id, string qmod) => Path.Combine(folder, id, Convert.ToHexStringLower(BigFile.Hash(qmod))[..16] + ".qmod");
 
     /// <summary>Named after the content, since builds under test often have the same version.</summary>
     string FileOf(Manifest m)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         foreach (var n in m.AllFiles().Prepend("mod.json"))
-            if (File.Exists(Path.Combine(modsFolder, m.Id, n))) hash.AppendData(SHA256.HashData(File.ReadAllBytes(Path.Combine(modsFolder, m.Id, n))));
+            if (File.Exists(Path.Combine(modsFolder, m.Id, n))) hash.AppendData(BigFile.Hash(Path.Combine(modsFolder, m.Id, n)));
         return Path.Combine(folder, m.Id, Convert.ToHexStringLower(hash.GetHashAndReset())[..16] + ".qmod");
     }
 }

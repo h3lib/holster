@@ -322,8 +322,8 @@ public class ModStore
         missing.AddRange(libraries.Except(own).Where(f => !File.Exists(Full(ModFolder.Live(f.Folder, f.Name)))));
         if (missing.Count > 0)
             return new InstalledMod(id, m, ModState.Broken, $"{string.Join(", ", missing.Select(f => f.Name))} is missing.");
-        var different = own.FirstOrDefault(f => Bytes(ModFolder.Kept(id, f.Name)) is { } kept
-            && !kept.AsSpan().SequenceEqual(Bytes(ModFolder.Live(f.Folder, f.Name))));
+        var different = own.FirstOrDefault(f => File.Exists(Full(ModFolder.Kept(id, f.Name)))
+            && !BigFile.Same(Full(ModFolder.Kept(id, f.Name)), Full(ModFolder.Live(f.Folder, f.Name))));
         return different.Name == null ? new InstalledMod(id, m, ModState.On, null)
             : new InstalledMod(id, m, ModState.Broken, $"The game loads a different build of {different.Name} than the installed one.");
     }

@@ -248,6 +248,15 @@ sealed class MainModel : Observable
 
     public async Task Add(IReadOnlyList<string> files)
     {
+        await AddAll(files);
+        FreeMemory();
+    }
+
+    /// <summary>A change has whole mods in memory, and nothing else would clear them out while the window just sits there.</summary>
+    static void FreeMemory() => _ = Task.Run(() => GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive));
+
+    async Task AddAll(IReadOnlyList<string> files)
+    {
         if (Selected is not { Data: { } data } place || !CanChange || files.Count == 0) return;
         Notice = null;
         var done = new List<string>();
@@ -448,6 +457,7 @@ sealed class MainModel : Observable
         var said = await Try(run, problem: false);
         await Reload();
         if (said != null) Say(said, undo);
+        FreeMemory();
     }
 
     async Task<string?> Try(Func<string?> run, bool problem)
