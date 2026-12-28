@@ -30,15 +30,26 @@ and a real headset.
 |---|---|
 | ![The settings of Cursed, as switches](docs/settings.png) | ![Joining a server by its address](docs/multiplayer.png) |
 
+## Install
+
+Download `Holster-<version>-setup.exe` from the [releases](https://github.com/h3lib/holster/releases) and run it. It installs for you alone, so it
+needs no administrator. It isn't signed, so Windows may warn about it: "More info", then "Run anyway". A newer one installs over the old one. The
+`.zip` there is the same program without an installer.
+
+Uninstalling, in Windows' settings, leaves your mods, the mod loader in the game, and Holster's save backups and profiles in
+`%LOCALAPPDATA%\Holster`. To take the loader out as well, do that first, under Help.
+
 ## Use
 
-Start `Holster.exe`. Pick a copy of the game on the left. Add mods with the button or drop `.qmod` files into the window; Ctrl+Z undoes.
+Pick a copy of the game on the left. Add mods with the button or drop `.qmod` files into the window; Ctrl+Z undoes.
 
 To build it (needs the .NET 10 SDK and Visual Studio's C++ build tools), into the folder `out`:
 
 ```powershell
 dotnet publish src/Holster.App -c Release -r win-x64 -o out
 ```
+
+`installer\build.ps1` builds the installer too, into `out\setup`. It fetches Inno Setup as a NuGet package.
 
 `Holster.exe --venture <folder>` works on a copy of Venture's data folder. There is a command line too:
 
@@ -90,6 +101,7 @@ Any `key=value` line in `<mod id>.cfg` gets a control, and a comment after it he
 | `src/Holster.App/MainModel.cs`, `ModPage.cs` | what the window shows and does |
 | `src/Holster.App/*.axaml` | how it looks (Avalonia); the controls are in `Style.axaml` |
 | `src/Holster.Cli` | the command line |
+| `installer/` | the installer, and the licences of the libraries in it |
 
 The server is H3MP2's own (`mode=host` in `h3mp2.cfg`), so it runs as long as the game does. The one in H3VR2 Mod Manager, which runs without
 the game, is part of that closed program, and so are its invite codes. A router's port isn't opened: use a virtual network or forward it.

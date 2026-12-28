@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Only fetches Inno Setup, which makes the installer. Nothing is built from this. -->
+  <ItemGroup>
+    <PackageDownload Include="Tools.InnoSetup" Version="[7.1.1]" />
+  </ItemGroup>
+</Project>
