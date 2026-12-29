@@ -754,14 +754,18 @@ public sealed class WindowTests : IDisposable
         });
     }
 
-    /// <summary>For looking at the window with real mods: HOLSTER_TRIAL is a copy of Venture's folder.</summary>
+    /// <summary>For looking at the window with real mods: HOLSTER_TRIAL is a copy of Venture's folder, HOLSTER_TRIAL_RETUBED one of RETUBED's.</summary>
     [Fact]
     public Task Pictures_of_a_copy_of_real_mods()
     {
         if (Environment.GetEnvironmentVariable("HOLSTER_TRIAL") is not { Length: > 0 } copy) return Task.CompletedTask;
         return Session.Dispatch(async () =>
         {
-            var model = new MainModel(new Setup(copy, d => Path.Combine(_pc.Top, "h"), Path.Combine(_pc.Top, "s.json"), () => false, _machine));
+            var model = new MainModel(new Setup(copy, d => Path.Combine(_pc.Top, "h"), Path.Combine(_pc.Top, "s.json"), () => false, _machine)
+            {
+                RetubedSaves = Path.Combine(_pc.Top, "retubed-saves"),
+                OpenRetubed = () => Environment.GetEnvironmentVariable("HOLSTER_TRIAL_RETUBED") is { Length: > 0 } r ? [r] : [],
+            });
             var window = new MainWindow(model);
             window.Show();
             await Until(() => model.Title != "");
