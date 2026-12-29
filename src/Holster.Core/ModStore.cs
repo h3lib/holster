@@ -59,7 +59,34 @@ public class ModStore
     public Change Undo() => _history.Undo();
 
     /// <summary>Call this at the start. Gives the name of a change that was cut off and is now taken back, or null.</summary>
-    public string? Recover() => _history.Recover();
+    public string? Recover()
+    {
+        var what = _history.Recover();
+        Trim();
+        return what;
+    }
+
+    /// <summary>How big the old files and versions may get together, for this data folder.</summary>
+    internal long Limit { get; init; } = 2L << 30;
+
+    /// <summary>What undo and the earlier versions take on the disk.</summary>
+    public long KeptSize() => _history.Size(_versions);
+
+    /// <summary>Deletes what undo needs and the earlier versions. The mods stay as they are.</summary>
+    public void ClearKept() => _history.Clear(_versions);
+
+    Change? Run(string what, Func<Dictionary<string, byte[]?>> plan)
+    {
+        var change = _history.Run(what, plan);
+        Trim();
+        return change;
+    }
+
+    void Trim()
+    {
+        try { _history.Trim(_versions, Limit); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ModException) { }   // the next change tries again
+    }
 
     public virtual ModList List()
     {
@@ -131,7 +158,7 @@ public class ModStore
     {
         var m = package.Manifest;
         KeepVersion(m.Id);
-        var change = _history.Run($"Install {m.Title} {m.Version}", () =>
+        var change = Run($"Install {m.Title} {m.Version}", () =>
         {
             if (Check(package).FirstOrDefault(f => f.Blocks) is { } no) throw new ModException(no.Text);
             var files = new Dictionary<string, byte[]?>(StringComparer.OrdinalIgnoreCase);
@@ -139,6 +166,7 @@ public class ModStore
             return files;
         });
         KeepVersion(m.Id);
+        Trim();
         return change;
     }
 
@@ -200,7 +228,7 @@ public class ModStore
     public Change? UseProfile(string name)
     {
         var p = _profiles.Get(name);
-        return _history.Run($"Use profile {p.Name}", () =>
+        return Run($"Use profile {p.Name}", () =>
         {
             var files = new Dictionary<string, byte[]?>(StringComparer.OrdinalIgnoreCase);
             var states = new List<(string, bool?)>();
@@ -233,7 +261,7 @@ public class ModStore
     public Change? SetOn(string id, bool on)
     {
         var title = Installed(id)?.Manifest?.Title ?? id;
-        return _history.Run($"Switch {title} {(on ? "on" : "off")}", () =>
+        return Run($"Switch {title} {(on ? "on" : "off")}", () =>
         {
             var m = Need(id);
             var files = new Dictionary<string, byte[]?>(StringComparer.OrdinalIgnoreCase);
@@ -258,7 +286,7 @@ public class ModStore
     public Change? Remove(string id)
     {
         var title = Installed(id)?.Manifest?.Title ?? id;
-        return _history.Run($"Remove {title}", () =>
+        return Run($"Remove {title}", () =>
         {
             var m = Need(id);
             var files = new Dictionary<string, byte[]?>(StringComparer.OrdinalIgnoreCase);

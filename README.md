@@ -20,14 +20,15 @@ and a real headset.
 - Finds every copy of the game and keeps them apart: each version, whether it has the mod loader, and its own mods.
 - Puts its own small mod loader into a copy of the game, and takes it out again: the file is then exactly the one Venture downloaded.
 - Installs and updates `.qmod` files, and switches mods on and off or removes them. Settings files and what a mod saved itself stay.
-- Undoes any of the last 20 changes, one after the other. A change that a power cut or a file in use interrupts is taken back whole.
+- Undoes up to 20 changes, one after the other. A change that a power cut or a file in use interrupts is taken back whole.
 - Refuses mods for other games, mods that overwrite another mod's files, and files that aren't arm64 libraries. Warns about another
   game version and missing dependencies.
 - Changes the settings of every mod that has a `.cfg` file, also while the game runs. Only the value is replaced.
 - Has a page for H3MP2: host in your own game, join a friend's address or play alone, also while the game runs. It shows your
   addresses, whether the server is up and who is there, and has all settings of the mod. Can add the Windows Firewall rule.
 - Starts the game. For RETUBED it opens its window, where you press Play.
-- Goes back to earlier versions: the last 6 builds of each mod are kept.
+- Goes back to earlier versions: up to 6 builds of each mod are kept.
+- Keeps those old copies to about 2 GB for each copy of the game. The oldest go first, and the History tab can clear them.
 - Profiles keep which mods are on and all their settings.
 - Backs up your saves when it starts and after you play, if they changed, and restores them.
 - Puts the logs into one zip for a mod's author, without the names, addresses and account numbers it can recognise.

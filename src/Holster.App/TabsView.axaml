@@ -56,7 +56,16 @@
       </Panel>
     </Border>
 
-    <Border Margin="0,24,0,0" IsVisible="{Binding OnHistory}">
+    <StackPanel Margin="0,24,0,0" Spacing="16" IsVisible="{Binding OnHistory}">
+      <Border Classes="card" Padding="24,12" IsVisible="{Binding HasKept}">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+            <TextBlock Classes="name" Text="{Binding KeptText}" />
+            <TextBlock Classes="dim small" Text="For undo and earlier versions. At about 2 GB the oldest go first." />
+          </StackPanel>
+          <Button Grid.Column="1" VerticalAlignment="Center" Content="Clear" Command="{Binding ClearKept}" IsEnabled="{Binding CanChange}" AutomationProperties.Name="Clear the old copies" />
+        </Grid>
+      </Border>
       <Border Classes="card" Padding="24,0" ClipToBounds="True" IsVisible="{Binding HasChanges}">
         <ItemsControl ItemsSource="{Binding Changes}" Margin="0,0,0,-2">
           <ItemsControl.ItemTemplate>
@@ -71,7 +80,7 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
       </Border>
-    </Border>
+    </StackPanel>
 
     <Border Classes="card" Margin="0,24,0,0" Padding="24,0" ClipToBounds="True" IsVisible="{Binding OnHelp}">
       <StackPanel Margin="0,0,0,-2">

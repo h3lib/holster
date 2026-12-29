@@ -41,7 +41,7 @@ sealed class MainModel : Observable
     Question? _question;
 
     sealed record Contents(ModList Mods, IReadOnlyList<Change> Changes, IReadOnlyList<SettingsFile> Settings,
-        IReadOnlyList<(Profile Profile, (bool, bool) Same)> Profiles, IReadOnlyList<Backup> Backups);
+        IReadOnlyList<(Profile Profile, (bool, bool) Same)> Profiles, IReadOnlyList<Backup> Backups, long KeptSize);
 
     public MainModel(Setup setup)
     {
@@ -58,6 +58,7 @@ sealed class MainModel : Observable
         OpenGameFolder = new Command(() => ShowFolder(Selected?.Game?.Folder));
         OpenModFolder = new Command(() => ShowFolder(Selected?.Data?.ModData));
         OpenOwnFolder = new Command(() => ShowFolder(Selected?.Data is { } d ? _setup.History(d) : null));
+        ClearKept = new Command(ClearOldCopies);
         BackUp = new Command(() => _ = Do(() => Saves(Selected!.Data!).Make(automatic: false) == null ? "Nothing to back up since the last one" : "Save backed up", undo: false));
     }
 
@@ -69,6 +70,7 @@ sealed class MainModel : Observable
     public Command Back { get; }
     public Command SaveProfile { get; }
     public Command BackUp { get; }
+    public Command ClearKept { get; }
     public Command AddLoader { get; }
     public Command RemoveLoader { get; }
     public Command StartGame { get; }
@@ -147,6 +149,9 @@ sealed class MainModel : Observable
     public bool HasProfiles => Profiles.Count > 0;
     public bool HasBackups => Backups.Count > 0;
     public bool HasChanges => Changes.Count > 0;
+    public bool HasKept => KeptSize > 0;
+    public string KeptText => $"Old copies take {Room.Of(KeptSize)}";
+    long KeptSize => Selected?.Data is { } d ? _contents.GetValueOrDefault(d.Folder)?.KeptSize ?? 0 : 0;
     public bool HasData => Selected?.Data != null;
     bool OnRetubed => Selected?.Game?.Platform == Platform.Retubed;
     bool WantsLibrary => OnRetubed && HasData && !Mods.Any(m => m.Id == "h3lib");
@@ -229,7 +234,7 @@ sealed class MainModel : Observable
                 {
                     var store = Store(d);
                     c[d.Folder] = new Contents(store.List(), store.Changes(), store.SettingsFiles(),
-                        store.Profiles().Select(p => (p, store.Matches(p))).ToList(), Saves(d).All());
+                        store.Profiles().Select(p => (p, store.Matches(p))).ToList(), Saves(d).All(), store.KeptSize());
                 }
                 return (f, c);
             });
@@ -467,6 +472,19 @@ sealed class MainModel : Observable
         await Do(() => { Saves(data).Delete(b); return "Backup deleted"; }, undo: false);
     }
 
+    async void ClearOldCopies()
+    {
+        if (Selected?.Data is not { } data || !CanChange) return;
+        if (!await Ask("Clear the old copies?", ["Your mods, settings, profiles and save backups stay as they are.", "You can’t undo earlier changes or go back to earlier versions after this."], "Clear")) return;
+        var before = KeptSize;
+        await Do(() =>
+        {
+            var store = Store(data);
+            store.ClearKept();
+            return $"Freed {Room.Of(before - store.KeptSize())}";
+        }, undo: false);
+    }
+
     public async Task CollectLogs(string to)
     {
         if (Selected is not { Data: { } data } place) return;
@@ -566,13 +584,13 @@ sealed class MainModel : Observable
                     "A profile keeps which mods are on and all their settings, so you can switch between setups."),
                 3 => (c!.Backups.Count > 0 ? $"Last backup {When.In(c.Backups[0].Time)}" : "No backups yet",
                     "Your progress, vault and preferences are backed up when Holster starts and after you play, if they changed. The last 10 automatic ones are kept."),
-                4 => (HasChanges ? _undoes != null ? $"Last change: {_undoes}" : "Everything is undone" : "Nothing changed yet", "Undo takes back the newest one first. The last 20 are kept."),
+                4 => (HasChanges ? _undoes != null ? $"Last change: {_undoes}" : "Everything is undone" : "Nothing changed yet", "Undo takes back the newest one first. Up to 20 are kept."),
                 _ => ("Logs and folders", "For when a mod doesn’t do what it should."),
             };
         if (GameRuns && HasTabs && Tab is (2 or 3)) Subtitle = "H3VR2 is running. Close it to change this.";
         foreach (var name in new[] { nameof(NothingFound), nameof(HasData), nameof(UndoTip), nameof(HasMods), nameof(HasLoose), nameof(HasStray), nameof(HasTabs), nameof(OnPage), nameof(HasBack), nameof(HasMultiplayer),
             nameof(WantsLoader), nameof(AddIsFirst), nameof(LoaderText), nameof(HasOurLoader), nameof(LacksLoader), nameof(HasGame), nameof(DropText), nameof(LogsText),
-            nameof(OnMods), nameof(OnProfiles), nameof(OnSaves), nameof(OnHistory), nameof(OnHelp), nameof(ShowsUndo), nameof(HasProfiles), nameof(HasBackups), nameof(HasChanges) }) Raise(name);
+            nameof(OnMods), nameof(OnProfiles), nameof(OnSaves), nameof(OnHistory), nameof(OnHelp), nameof(ShowsUndo), nameof(HasProfiles), nameof(HasBackups), nameof(HasChanges), nameof(HasKept), nameof(KeptText) }) Raise(name);
         RaiseCan();
     }
 

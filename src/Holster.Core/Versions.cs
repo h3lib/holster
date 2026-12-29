@@ -65,6 +65,8 @@ sealed class VersionFolder(string folder, string modsFolder)
         return found;
     }
 
+    public IEnumerable<FileInfo> All() => !Directory.Exists(folder) ? [] : new DirectoryInfo(folder).GetFiles("*.qmod", SearchOption.AllDirectories);
+
     IEnumerable<string> Files(string id) => !Directory.Exists(Path.Combine(folder, id)) ? []
         : Directory.GetFiles(Path.Combine(folder, id), "*.qmod").OrderByDescending(File.GetLastWriteTimeUtc);
 

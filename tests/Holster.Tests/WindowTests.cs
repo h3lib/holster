@@ -638,6 +638,28 @@ public sealed class WindowTests : IDisposable
         });
     }
 
+    [Fact]
+    public Task The_old_copies_can_be_cleared()
+    {
+        _pc.Store.Install(_pc.Mod("tunr", "1.0.0"));
+        _pc.Store.Install(_pc.Mod("tunr", "1.1.0"));
+        return Run(async (window, model) =>
+        {
+            Tab(window, "History");
+            Assert.True(model.HasKept);
+            Shot(window, "history-size");
+            Click(window, Find<Button>(window, "Clear the old copies"));
+            await Until(() => model.Question != null);
+            Shot(window, "history-clear");
+            model.Question!.Accept.Execute(null);
+            await Until(() => model.Toast != null);
+            Assert.StartsWith("Freed ", model.Toast);
+            Assert.False(model.HasKept);
+            Assert.False(model.CanUndo);
+            Assert.Equal("1.1.0", _pc.Installed("tunr")!.Manifest!.Version);
+        });
+    }
+
     void SessionLine(string state, params string[] others)
     {
         var logs = Directory.CreateDirectory(Path.Combine(_pc.Root, "logs")).FullName;

@@ -136,6 +136,120 @@ public sealed class HistoryTests : IDisposable
         Assert.Equal("Install TUNR 1.29.0", changes[0].What);
     }
 
+    ModStore Small(long limit) => new(_pc.Data, _pc.HistoryFolder, () => _pc.GameRuns) { Limit = limit };
+
+    string Entry(int n) => Path.Combine(_pc.HistoryFolder, n.ToString("D6"));
+
+    static readonly string Much = new('x', 100_000);
+
+    [Fact]
+    public void The_same_old_file_is_kept_once()
+    {
+        _pc.Store.Install(_pc.Mod("big", "1.0.0", Much));
+        var before = _pc.Snapshot();
+        _pc.Store.Install(_pc.Mod("big", "1.1.0", Much));
+        Assert.Single(new DirectoryInfo(Entry(2)).GetFiles("*.old"), f => f.Length > Much.Length);
+        _pc.Store.Undo();
+        Assert.Equal(before, _pc.Snapshot());
+    }
+
+    [Fact]
+    public void Doubles_from_before_are_thrown_away_and_undo_still_works()
+    {
+        _pc.Store.Install(_pc.Mod("big", "1.0.0", Much));
+        var before = _pc.Snapshot();
+        _pc.Store.Install(_pc.Mod("big", "1.1.0", Much));
+        // As 0.3.0 left it: each file has its own copy.
+        var files = _pc.Store.Changes()[0].Files.ToList();
+        var first = files.FindIndex(f => f.Path.EndsWith(".so"));
+        var second = files.FindLastIndex(f => f.Path.EndsWith(".so"));
+        Assert.True(first < second);
+        File.Copy(Path.Combine(Entry(2), first + ".old"), Path.Combine(Entry(2), second + ".old"));
+
+        _pc.Store.Recover();
+        Assert.False(File.Exists(Path.Combine(Entry(2), second + ".old")));
+        _pc.Store.Undo();
+        Assert.Equal(before, _pc.Snapshot());
+    }
+
+    [Fact]
+    public void Undo_works_with_the_doubles_still_there()
+    {
+        _pc.Store.Install(_pc.Mod("big", "1.0.0", Much));
+        var before = _pc.Snapshot();
+        _pc.Store.Install(_pc.Mod("big", "1.1.0", Much));
+        var files = _pc.Store.Changes()[0].Files.ToList();
+        File.Copy(Path.Combine(Entry(2), files.FindIndex(f => f.Path.EndsWith(".so")) + ".old"), Path.Combine(Entry(2), files.FindLastIndex(f => f.Path.EndsWith(".so")) + ".old"));
+        _pc.Store.Undo();
+        Assert.Equal(before, _pc.Snapshot());
+    }
+
+    [Fact]
+    public void Old_copies_stay_below_the_limit()
+    {
+        var store = Small(350_000);
+        var before = "";
+        for (var i = 0; i < 10; i++)
+        {
+            before = _pc.Snapshot();
+            store.Install(_pc.Mod("big", $"1.{i}.0", Much));
+            Assert.InRange(store.KeptSize(), 1, 350_000);
+        }
+        Assert.InRange(store.Changes().Count, 1, 4);
+        store.Undo();
+        Assert.Equal(before, _pc.Snapshot());
+    }
+
+    [Fact]
+    public void The_newest_change_can_be_undone_even_if_it_is_too_big()
+    {
+        var store = Small(1000);
+        store.Install(_pc.Mod("big", "1.0.0", Much));
+        var before = _pc.Snapshot();
+        store.Install(_pc.Mod("big", "1.1.0", Much));
+        Assert.Single(store.Changes());
+        store.Undo();
+        Assert.Equal(before, _pc.Snapshot());
+    }
+
+    [Fact]
+    public void A_big_mod_does_not_push_out_the_versions_of_a_small_one()
+    {
+        var store = Small(250_000);
+        store.Install(_pc.Mod("small", "1.0.0"));
+        store.Install(_pc.Mod("small", "1.1.0"));
+        // Compresses badly, so that its versions are big too.
+        for (var i = 0; i < 5; i++)
+        {
+            var noise = new byte[75_000];
+            new Random(i).NextBytes(noise);
+            store.Install(_pc.Mod("big", $"1.{i}.0", Convert.ToBase64String(noise)));
+        }
+        Assert.InRange(store.KeptSize(), 1, 250_000);
+        Assert.Equal(["1.1.0", "1.0.0"], store.Versions("small").Select(v => v.Version));
+    }
+
+    [Fact]
+    public void Clearing_leaves_the_mods_and_everything_else()
+    {
+        _pc.Store.Install(_pc.Mod("tunr", "1.0.0"));
+        _pc.Store.Install(_pc.Mod("tunr", "1.1.0"));
+        _pc.Store.SaveProfile("Raid");
+        var before = _pc.Snapshot();
+        _pc.GameRuns = true;
+        Assert.Throws<ModException>(_pc.Store.ClearKept);
+        _pc.GameRuns = false;
+        _pc.Store.ClearKept();
+        Assert.Equal(0, _pc.Store.KeptSize());
+        Assert.Equal(before, _pc.Snapshot());
+        Assert.Empty(_pc.Store.Changes());
+        Assert.Single(_pc.Store.Profiles());
+        Assert.Throws<ModException>(() => _pc.Store.Undo());
+        _pc.Store.Install(_pc.Mod("tunr", "1.2.0"));
+        _pc.Store.Undo();
+        Assert.Equal(before, _pc.Snapshot());
+    }
+
     [Fact]
     public void Two_folders_of_the_same_name_have_their_own_history() => Assert.NotEqual(
         ModStore.DefaultHistory(new DataFolder(@"C:\one\com.rustltd.h3vr2", "a")), ModStore.DefaultHistory(new DataFolder(@"D:\two\com.rustltd.h3vr2", "a")));

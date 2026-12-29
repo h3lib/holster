@@ -39,7 +39,7 @@ sealed class History(string root, string folder, Func<bool> gameIsRunning)
         try
         {
             for (var i = 0; i < files.Count; i++)
-                if (change.Files[i].Before != null) Write(Old(dir, i), File.ReadAllBytes(Full(files[i].Key)));
+                if (change.Files[i].Before != null && First(change, i) == i) Write(Old(dir, i), File.ReadAllBytes(Full(files[i].Key)));
             Save(dir, change);
             foreach (var (path, content) in files) Put(path, content);
             change = change with { State = ChangeState.Done };
@@ -92,6 +92,62 @@ sealed class History(string root, string folder, Func<bool> gameIsRunning)
         return PutBackUnfinished();
     }
 
+    /// <summary>How much room the old files and versions take.</summary>
+    public long Size(VersionFolder versions) => Entries().Sum(SizeOf) + versions.All().Sum(v => v.Length);
+
+    /// <summary>
+    /// Throws the oldest things away until the rest fits. The newest change can always be undone, however big it is.
+    /// Of the versions, those of the mod that takes the most room go first, so that one big mod doesn't push out the others.
+    /// </summary>
+    public void Trim(VersionFolder versions, long limit)
+    {
+        if (!Directory.Exists(folder)) return;
+        using var _ = Lock();
+        PutBackUnfinished();
+        var changes = Read().ToList();
+        foreach (var (dir, change) in changes) DropDoubles(dir, change);
+
+        // Undo goes step by step, so only the first ones can go.
+        var last = changes.FindLastIndex(c => c.Change.State == ChangeState.Done);
+        var undo = new Queue<(string Dir, Change Change)>(changes.Take(Math.Max(last, 0)));
+        var kept = versions.All().ToList();
+        for (var size = Size(versions); size > limit;)
+        {
+            var version = kept.GroupBy(v => v.DirectoryName).MaxBy(g => g.Sum(v => v.Length))?.MinBy(v => v.LastWriteTimeUtc);
+            if (undo.TryPeek(out var oldest) && (version == null || oldest.Change.Time.UtcDateTime <= version.LastWriteTimeUtc))
+            {
+                size -= SizeOf(oldest.Dir);
+                TryDelete(undo.Dequeue().Dir);
+            }
+            else if (version != null)
+            {
+                size -= version.Length;
+                TryDelete(version.FullName);
+                kept.Remove(version);
+            }
+            else break;
+        }
+    }
+
+    /// <summary>Throws all of it away. Nothing can be undone after this.</summary>
+    public void Clear(VersionFolder versions)
+    {
+        using var _ = Lock();
+        PutBackUnfinished();
+        foreach (var dir in Entries()) TryDelete(dir);
+        foreach (var v in versions.All()) TryDelete(v.FullName);
+    }
+
+    /// <summary>Until 0.3.0 the same old file was kept twice.</summary>
+    static void DropDoubles(string dir, Change change)
+    {
+        for (var i = 0; i < change.Files.Count; i++)
+            if (First(change, i) is var first && first != i && File.Exists(Old(dir, i)) && File.Exists(Old(dir, first)) && BigFile.Same(Old(dir, first), Old(dir, i)))
+                TryDelete(Old(dir, i));
+    }
+
+    static long SizeOf(string dir) => new DirectoryInfo(dir).EnumerateFiles().Sum(f => f.Length);
+
     /// <summary>What was done, the newest first.</summary>
     public IReadOnlyList<Change> Changes() => Read().Select(e => e.Change).Reverse().ToList();
 
@@ -126,7 +182,7 @@ sealed class History(string root, string folder, Func<bool> gameIsRunning)
             byte[]? old = null;
             if (f.Before != null)
             {
-                old = File.ReadAllBytes(Old(dir, i));
+                old = File.ReadAllBytes(File.Exists(Old(dir, i)) ? Old(dir, i) : Old(dir, First(change, i)));
                 if (Hash(old) != f.Before) throw new ModException($"The saved copy of {f.Path} is damaged.");
             }
             Put(f.Path, old);
@@ -184,6 +240,9 @@ sealed class History(string root, string folder, Func<bool> gameIsRunning)
         : Directory.GetDirectories(folder).Where(d => Number(d) > 0).OrderBy(Number).ToList();
 
     static int Number(string dir) => int.TryParse(Path.GetFileName(dir), out var n) ? n : 0;
+
+    /// <summary>The first file that had the same content. A mod's file is in two places, and its old copy is kept only once.</summary>
+    static int First(Change change, int i) => change.Files.TakeWhile(f => f.Before != change.Files[i].Before).Count();
 
     static string Old(string dir, int i) => Path.Combine(dir, i + ".old");
 

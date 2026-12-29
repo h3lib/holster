@@ -132,6 +132,12 @@ sealed record ChangeModel(string What, string Time, bool Undone)
     public string Note => Undone ? Time + ". Undone" : Time;
 }
 
+static class Room
+{
+    public static string Of(long bytes) => bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.0} GB"
+        : bytes >= 1L << 20 ? $"{bytes >> 20} MB" : $"{Math.Max(1, bytes >> 10)} KB";
+}
+
 /// <summary>A settings file of no mod that is installed.</summary>
 sealed record StrayModel(string Name, Command Open)
 {
