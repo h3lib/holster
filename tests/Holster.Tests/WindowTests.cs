@@ -24,9 +24,10 @@ public sealed class WindowTests : IDisposable
     readonly FakePc _pc = new();
     readonly HashSet<int> _open = [];
     readonly List<string> _started = [], _openRetubed = [], _browsed = [];
-    bool _firewall;
+    bool _firewall, _failStart;
+    readonly bool _icons = Environment.GetEnvironmentVariable("HOLSTER_SHOTS") is { Length: > 0 };
     Machine _machine => new(() => [new("100.64.0.9", "For friends in your Tailscale network"), new("192.168.1.9", "For players on your home network")],
-        _open.Contains, _ => _firewall, _ => Task.FromResult(_firewall = true), g => _started.Add(g.Version));
+        _open.Contains, _ => _firewall, _ => Task.FromResult(_firewall = true), g => { if (_failStart) throw new ModException("Venture is away"); _started.Add(g.Version); });
 
     public void Dispose() => _pc.Dispose();
 
@@ -34,7 +35,9 @@ public sealed class WindowTests : IDisposable
     {
         var model = new MainModel(new Setup(_pc.Root, d => d.Folder == _pc.Data.Folder ? _pc.HistoryFolder : d.Folder + "-history",
             Path.Combine(_pc.Top, "settings.json"), () => _pc.GameRuns, _machine)
-            { RetubedSaves = Path.Combine(_pc.Top, "retubed-saves"), OpenRetubed = () => _openRetubed, Browse = _browsed.Add });
+            { RetubedSaves = Path.Combine(_pc.Top, "retubed-saves"), OpenRetubed = () => _openRetubed, Browse = _browsed.Add,
+              // The programs' own icons only in pictures, as not every PC has them.
+              Program = g => !_icons ? null : g?.Platform == Platform.Retubed ? Environment.GetEnvironmentVariable("HOLSTER_RETUBED") : Venture.Program });
         var window = new MainWindow(model);
         window.Show();
         await Until(() => model.Title != "");
@@ -84,8 +87,8 @@ public sealed class WindowTests : IDisposable
         _pc.Store.SetOn("testr", false);
         return Run(async (window, model) =>
         {
-            Assert.Equal(["20261221A: No mod loader", "20261210B: 1 mod on"], model.Places.Select(p => $"{p.Name}: {p.Note}"));
-            Assert.Equal("20261210B", model.Selected!.Name);
+            Assert.Equal(["Venture 20261221A: No mod loader", "Venture 20261210B: 1 mod on"], model.Places.Select(p => $"{p.Name}: {p.Note}"));
+            Assert.Equal("Venture 20261210B", model.Selected!.Name);
             Assert.Equal("1 of 2 mods on", model.Title);
             model.Selected = model.Places[0];
             Assert.Equal("No mod loader", model.Title);
@@ -104,7 +107,7 @@ public sealed class WindowTests : IDisposable
         {
             Assert.Single(model.Places);
             await model.PickLibrary(Path.Combine(_pc.Top, "RETUBED"));
-            Assert.Equal(["20261210B: 1 mod on", "RETUBED 0.3.4: No mods"], model.Places.Select(p => $"{p.Name}: {p.Note}"));
+            Assert.Equal(["Venture 20261210B: 1 mod on", "RETUBED 0.3.4: No mods"], model.Places.Select(p => $"{p.Name}: {p.Note}"));
             Assert.True(model.HasMultiplayer);
             model.Selected = model.Places[1];
             Assert.False(model.HasMultiplayer);
@@ -132,6 +135,96 @@ public sealed class WindowTests : IDisposable
             Shot(window, "retubed-help");
         });
     }
+
+    [Fact]
+    public Task A_right_click_has_a_menu_for_that_copy()
+    {
+        var newer = _pc.AddGame("200609-29392968997050072", "20261221A", loader: false);
+        _pc.Store.Install(_pc.Mod("tunr"));
+        _openRetubed.Add(new FakeRetubed(_pc).Folder);
+        return Run(async (window, model) =>
+        {
+            window.UpdateLayout();
+            var list = window.GetVisualDescendants().OfType<ListBox>().First(l => l.Name == "PlaceList");
+            var menu = list.ContextMenu!;
+            Assert.Equal("Venture 20261210B", model.Selected!.Name);
+
+            RightClick(list.ContainerFromIndex(0)!);
+            Assert.True(menu.IsOpen);
+            Assert.Equal("Venture 20261221A", model.Selected!.Name);
+            Assert.Equal(["Start game", "Open game folder", "Add the mod loader"], Lines());
+            Shot(window, "menu-no-loader");
+            Choose("Open game folder");
+            Assert.Equal([newer], _browsed);
+            Assert.False(menu.IsOpen);
+
+            RightClick(list.ContainerFromIndex(2)!);
+            Assert.Equal("RETUBED 0.3.4", model.Selected!.Name);
+            Assert.Equal(["Open RETUBED", "Open game folder", "Open mod folder", "Back up saves"], Lines());
+            Shot(window, "menu-retubed");
+            menu.Close();
+
+            RightClick(list.ContainerFromIndex(1)!);
+            Assert.Equal(["Start game", "Open game folder", "Open mod folder", "Back up saves"], Lines());
+            Shot(window, "menu");
+            Choose("Start game");
+            await Until(() => _started.Count > 0);
+            Assert.Equal(["20261210B"], _started);
+
+            // Beside the copies there is nothing it could be about.
+            var below = list.TranslatePoint(new Point(40, list.Bounds.Height - 10), window)!.Value;
+            window.MouseDown(below, MouseButton.Right);
+            window.MouseUp(below, MouseButton.Right);
+            Assert.False(menu.IsOpen);
+
+            _pc.GameRuns = true;
+            model.CheckGame();
+            Assert.Equal(("Running", false), (model.StartText, model.CanStart));
+            Shot(window, "start-running");
+
+            void RightClick(Control c)
+            {
+                var at = c.TranslatePoint(new Point(4, 4), window)!.Value;
+                window.MouseDown(at, MouseButton.Right);
+                window.MouseUp(at, MouseButton.Right);
+                window.UpdateLayout();
+            }
+            IEnumerable<string?> Lines() => menu.Items.OfType<MenuItem>().Where(i => i.IsVisible).Select(i => i.Header as string);
+            void Choose(string text)
+            {
+                var line = menu.Items.OfType<MenuItem>().First(i => i.Header as string == text);
+                Assert.True(line.IsEffectivelyEnabled);
+                var top = TopLevel.GetTopLevel(line)!;
+                var at = line.TranslatePoint(new Point(20, 10), top)!.Value;
+                top.MouseMove(at);
+                top.MouseDown(at, MouseButton.Left);
+                top.MouseUp(at, MouseButton.Left);
+            }
+        });
+    }
+
+    [Fact]
+    public Task Says_why_the_game_did_not_start()
+    {
+        _failStart = true;
+        return Run(async (window, model) =>
+        {
+            Click(window, Find<Button>(window, "Start game"));
+            await Until(() => model.Notice == "Venture is away");
+            Assert.True(model.CanStart);
+        });
+    }
+
+    [Fact]
+    public Task The_icon_of_a_program_is_read_or_is_nothing() => Session.Dispatch(() =>
+    {
+        Assert.NotNull(ProgramIcon.Of(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")));
+        var empty = Path.Combine(_pc.Top, "empty.exe");
+        Assert.Null(ProgramIcon.Of(empty));
+        File.WriteAllText(empty, "");
+        Assert.Null(ProgramIcon.Of(empty));
+        Assert.Null(ProgramIcon.Of(null));
+    }, CancellationToken.None);
 
     [Fact]
     public Task Remembers_a_RETUBED_that_was_open()
@@ -163,7 +256,7 @@ public sealed class WindowTests : IDisposable
             Click(window, Find<Button>(window, "Add the mod loader"));
             await Until(() => model.Toast != null);
             Assert.Null(model.Notice);
-            Assert.Equal("20261221A", model.Selected!.Name);
+            Assert.Equal("Venture 20261221A", model.Selected!.Name);
             Assert.Equal(LoaderState.Installed, model.Selected.Game!.Loader);
             Assert.Equal("No mods yet", model.Title);
             Assert.False(model.WantsLoader);
@@ -177,7 +270,7 @@ public sealed class WindowTests : IDisposable
             Click(window, Find<Button>(window, "Take it out"));
             await Until(() => model.Selected!.Game!.Loader == LoaderState.Missing);
             Assert.Equal(before, File.ReadAllBytes(apk));
-            Assert.Equal("20261221A", model.Selected!.Name);
+            Assert.Equal("Venture 20261221A", model.Selected!.Name);
         });
     }
 
@@ -575,7 +668,7 @@ public sealed class WindowTests : IDisposable
             Shot(window, "mp-host");
             Click(window, Find<Button>(window, "Let friends in"));
             await Until(() => !model.Page!.Multiplayer!.AsksFirewall);
-            Click(window, Find<Button>(window, "Start H3VR2"));
+            Click(window, Find<Button>(window, "Start game"));
             await Until(() => _started.Count > 0);
             Assert.Equal(["20261210B"], _started);
 
@@ -586,7 +679,7 @@ public sealed class WindowTests : IDisposable
             SessionLine("подключён");
             model.CheckGame();
             await Until(() => model.Title == "Your server is up, nobody joined yet");
-            Assert.False(model.Page!.Multiplayer!.ShowsStart);
+            Assert.False(model.CanStart);
             SessionLine("подключён", "Ann", "Bo");
             model.CheckGame();
             await Until(() => model.Title == "Playing with Ann, Bo");
@@ -701,7 +794,7 @@ public sealed class WindowTests : IDisposable
                 await Task.Delay(30);
                 Shot(window, "tab-" + name);
             }
-            (window.Width, window.Height) = (760, 460);
+            (window.Width, window.Height) = (900, 460);
             model.Tab = 0;
             await Task.Delay(50);
             Shot(window, "small");

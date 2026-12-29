@@ -34,6 +34,12 @@ public static class Retubed
     /// <summary>The game's program has the same name as the window that starts it.</summary>
     public static bool GameIsRunning() => Programs().Any(p => Path.GetFileName(Path.GetDirectoryName(p)) == "game");
 
+    /// <summary>The program with its window.</summary>
+    public static string Program(GameCopy game) => Path.Combine(game.Folder, "RETUBED.exe");
+
+    /// <summary>Opens its window. Play there looks for the headset before it starts the game, so Holster leaves that to it.</summary>
+    public static void OpenWindow(GameCopy game) => Process.Start(new ProcessStartInfo(Program(game)) { WorkingDirectory = game.Folder })?.Dispose();
+
     static bool IsHere(string folder) => File.Exists(Path.Combine(folder, "RETUBED.exe")) && File.Exists(Path.Combine(folder, "app", "release.json"));
 
     static GameCopy Read(string folder, string saves)

@@ -75,15 +75,17 @@ public static class Venture
 
     static string Programs => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Venture");
 
+    /// <summary>The program with its window, which starts the games too.</summary>
+    public static string Program => Path.Combine(Programs, "venture.exe");
+
     /// <summary>The program that has the game's network connections.</summary>
     public static string Runtime => Path.Combine(Programs, "venture-runtime.exe");
 
     /// <summary>Starts this copy of the game, as Venture's own shortcuts do.</summary>
     public static void Start(GameCopy game)
     {
-        var exe = Path.Combine(Programs, "venture.exe");
-        if (!File.Exists(exe)) throw new ModException("Venture isn’t in its usual folder, so start the game from there yourself.");
-        Launch(new ProcessStartInfo(exe) { ArgumentList = { "--launch", LaunchName(game.Folder) }, WorkingDirectory = Programs });
+        if (!File.Exists(Program)) throw new ModException("Venture isn’t in its usual folder, so start the game from there yourself.");
+        Launch(new ProcessStartInfo(Program) { ArgumentList = { "--launch", LaunchName(game.Folder) }, WorkingDirectory = Programs });
     }
 
     /// <summary>Venture says nothing on the screen if it can't start a game: it ends within a second, with an error code.</summary>

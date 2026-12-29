@@ -3,12 +3,9 @@
   <Border Classes="card" Margin="0,24,0,0" Padding="24,0" ClipToBounds="True">
     <StackPanel Margin="0,0,0,-2">
       <Border Classes="line">
-        <Grid ColumnDefinitions="*,Auto">
-          <ListBox Classes="tabs" Margin="-12,0,0,0" VerticalAlignment="Center" SelectedIndex="{Binding Mode}" AutomationProperties.Name="Multiplayer">
-            <ListBoxItem Content="Host" /><ListBoxItem Content="Join" /><ListBoxItem Content="Play alone" />
-          </ListBox>
-          <Button Grid.Column="1" Classes="primary" Content="Start H3VR2" Command="{Binding StartGame}" IsVisible="{Binding ShowsStart}" />
-        </Grid>
+        <ListBox Classes="tabs" Margin="-12,0,0,0" SelectedIndex="{Binding Mode}" AutomationProperties.Name="Multiplayer">
+          <ListBoxItem Content="Host" /><ListBoxItem Content="Join" /><ListBoxItem Content="Play alone" />
+        </ListBox>
       </Border>
 
       <Border Classes="line" IsVisible="{Binding Joins}">

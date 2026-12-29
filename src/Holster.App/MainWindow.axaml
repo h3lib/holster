@@ -1,6 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="using:Holster.Ui"
         x:Class="Holster.Ui.MainWindow" x:DataType="ui:MainModel" Title="Holster" Icon="/holster.ico"
-        Width="1000" Height="720" MinWidth="760" MinHeight="460" WindowStartupLocation="CenterScreen" DragDrop.AllowDrop="True"
+        Width="1000" Height="720" MinWidth="900" MinHeight="460" WindowStartupLocation="CenterScreen" DragDrop.AllowDrop="True"
         WindowDecorations="BorderOnly" ExtendClientAreaToDecorationsHint="True" Padding="{Binding $self.OffScreenMargin}">
   <DockPanel>
   <!-- The roles let Windows treat these as a real title bar: dragging, snapping, double click and the right-click menu. -->
@@ -25,13 +25,35 @@
     <Grid ColumnDefinitions="228,*" IsEnabled="{Binding Question, Converter={x:Static ObjectConverters.IsNull}}">
       <DockPanel Margin="6,4,10,14">
         <Button DockPanel.Dock="Bottom" Classes="quiet" Content="Add a game folder" HorizontalAlignment="Left" Click="OnPickFolder" />
-        <ListBox Classes="nav" ItemsSource="{Binding Places}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Copies of the game">
+        <ListBox Classes="nav" ItemsSource="{Binding Places}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Copies of the game" Name="PlaceList">
+          <!-- For the selected copy: a right click selects the one it is on. -->
+          <ListBox.ContextMenu>
+            <ContextMenu>
+              <MenuItem Header="{Binding StartText}" Command="{Binding StartGame}" IsVisible="{Binding HasGame}" IsEnabled="{Binding CanStart}" />
+              <Separator IsVisible="{Binding HasGame}" />
+              <MenuItem Header="Open game folder" Command="{Binding OpenGameFolder}" IsVisible="{Binding HasGame}" />
+              <MenuItem Header="Open mod folder" Command="{Binding OpenModFolder}" IsVisible="{Binding HasData}" />
+              <MenuItem Header="Back up saves" Command="{Binding BackUp}" IsVisible="{Binding HasData}" IsEnabled="{Binding CanChange}" />
+              <Separator IsVisible="{Binding LacksLoader}" />
+              <MenuItem Header="{Binding LoaderText}" Command="{Binding AddLoader}" IsVisible="{Binding LacksLoader}" IsEnabled="{Binding CanChangeLoader}" />
+              <Separator IsVisible="{Binding HasOurLoader}" />
+              <MenuItem Header="Take out the mod loader" Command="{Binding RemoveLoader}" IsVisible="{Binding HasOurLoader}" IsEnabled="{Binding CanChangeLoader}" />
+            </ContextMenu>
+          </ListBox.ContextMenu>
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="ui:PlaceModel">
-              <StackPanel ToolTip.Tip="{Binding Tip}" Background="Transparent">
-                <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
-                <TextBlock Classes="dim small" Text="{Binding Note}" />
-              </StackPanel>
+              <Grid ColumnDefinitions="Auto,*" ToolTip.Tip="{Binding Tip}" Background="Transparent">
+                <Panel Width="24" Height="24" Margin="0,0,10,0">
+                  <Image Source="{Binding Icon}" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                  <Border Background="{StaticResource Inset}" CornerRadius="6" IsVisible="{Binding Icon, Converter={x:Static ObjectConverters.IsNull}}">
+                    <TextBlock Classes="dim small" Text="{Binding Letter}" FontWeight="Medium" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
+                </Panel>
+                <StackPanel Grid.Column="1">
+                  <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Classes="dim small" Text="{Binding Note}" />
+                </StackPanel>
+              </Grid>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
@@ -41,15 +63,23 @@
               BorderThickness="1,1,0,1" CornerRadius="10,0,0,10" ClipToBounds="True">
         <ScrollViewer Name="Scroller" HorizontalScrollBarVisibility="Disabled">
           <StackPanel MaxWidth="920" Margin="40,24,40,80">
-            <ListBox Classes="tabs" SelectedIndex="{Binding Tab}" IsVisible="{Binding HasTabs}" Margin="-12,0,0,20" AutomationProperties.Name="Pages">
-              <ListBoxItem Content="Mods" /><ListBoxItem Content="Multiplayer" IsVisible="{Binding HasMultiplayer}" /><ListBoxItem Content="Profiles" /><ListBoxItem Content="Saves" /><ListBoxItem Content="History" /><ListBoxItem Content="Help" />
-            </ListBox>
-            <Button Name="BackButton" Classes="quiet" Margin="-12,0,0,20" HorizontalAlignment="Left" Command="{Binding Back}" IsVisible="{Binding HasBack}" AutomationProperties.Name="Back to the mods">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <Path Data="M5,0.5 L0.5,5 L5,9.5" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.5" VerticalAlignment="Center" />
-                <TextBlock Text="All mods" />
-              </StackPanel>
-            </Button>
+            <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,20">
+              <ListBox Classes="tabs" SelectedIndex="{Binding Tab}" IsVisible="{Binding HasTabs}" Margin="-12,0,0,0" AutomationProperties.Name="Pages">
+                <ListBoxItem Content="Mods" /><ListBoxItem Content="Multiplayer" IsVisible="{Binding HasMultiplayer}" /><ListBoxItem Content="Profiles" /><ListBoxItem Content="Saves" /><ListBoxItem Content="History" /><ListBoxItem Content="Help" />
+              </ListBox>
+              <Button Name="BackButton" Classes="quiet" Margin="-12,0,0,0" HorizontalAlignment="Left" Command="{Binding Back}" IsVisible="{Binding HasBack}" AutomationProperties.Name="Back to the mods">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Path Data="M5,0.5 L0.5,5 L5,9.5" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.5" VerticalAlignment="Center" />
+                  <TextBlock Text="All mods" />
+                </StackPanel>
+              </Button>
+              <Button Grid.Column="1" VerticalAlignment="Center" Command="{Binding StartGame}" IsVisible="{Binding HasGame}" IsEnabled="{Binding CanStart}" AutomationProperties.Name="{Binding StartText}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Path Data="M0,0 L9,5.5 L0,11 Z" Fill="{Binding $parent[Button].Foreground}" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding StartText}" />
+                </StackPanel>
+              </Button>
+            </Grid>
             <Grid ColumnDefinitions="*,Auto">
               <StackPanel Margin="0,0,24,0">
                 <TextBlock Classes="title" Text="{Binding Title}" AutomationProperties.HeadingLevel="1" />

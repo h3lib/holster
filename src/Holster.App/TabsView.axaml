@@ -90,7 +90,7 @@
               <TextBlock Classes="name" Text="Mods and settings" />
               <TextBlock Classes="dim small" Text="Where this copy of the game reads its mods from." />
             </StackPanel>
-            <Button Grid.Column="1" VerticalAlignment="Center" Content="Open folder" Click="OnModFolder" AutomationProperties.Name="Open the folder of mods and settings" />
+            <Button Grid.Column="1" VerticalAlignment="Center" Content="Open folder" Command="{Binding OpenModFolder}" AutomationProperties.Name="Open the folder of mods and settings" />
           </Grid>
         </Border>
         <Border Classes="line" IsVisible="{Binding HasOurLoader}">
@@ -108,7 +108,7 @@
               <TextBlock Classes="name" Text="What Holster keeps" />
               <TextBlock Classes="dim small" Text="Save backups, profiles, earlier versions and what undo needs." />
             </StackPanel>
-            <Button Grid.Column="1" VerticalAlignment="Center" Content="Open folder" Click="OnOwnFolder" AutomationProperties.Name="Open Holster’s folder" />
+            <Button Grid.Column="1" VerticalAlignment="Center" Content="Open folder" Command="{Binding OpenOwnFolder}" AutomationProperties.Name="Open Holster’s folder" />
           </Grid>
         </Border>
       </StackPanel>

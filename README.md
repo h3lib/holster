@@ -25,7 +25,8 @@ and a real headset.
   game version and missing dependencies.
 - Changes the settings of every mod that has a `.cfg` file, also while the game runs. Only the value is replaced.
 - Has a page for H3MP2: host in your own game, join a friend's address or play alone, also while the game runs. It shows your
-  addresses, whether the server is up and who is there, and has all settings of the mod. Can add the Windows Firewall rule, and starts the game.
+  addresses, whether the server is up and who is there, and has all settings of the mod. Can add the Windows Firewall rule.
+- Starts the game. For RETUBED it opens its window, where you press Play.
 - Goes back to earlier versions: the last 6 builds of each mod are kept.
 - Profiles keep which mods are on and all their settings.
 - Backs up your saves when it starts and after you play, if they changed, and restores them.
@@ -47,7 +48,8 @@ Uninstalling, in Windows' settings, leaves your mods, the mod loader in the game
 
 ## Use
 
-Pick a copy of the game on the left. If one is missing, use "Add a game folder". Add mods with the button or drop `.qmod` files into the window; Ctrl+Z undoes.
+Pick a copy of the game on the left. Its icon says whether it is Venture’s or RETUBED. Right-click one to start it, open its folders, back up its saves, or add and
+take out the mod loader. If one is missing, use "Add a game folder". Add mods with the button or drop `.qmod` files into the window; Ctrl+Z undoes.
 
 ### RETUBED
 
@@ -134,6 +136,7 @@ Any `key=value` line in `<mod id>.cfg` gets a control, and a comment after it he
 | `src/Holster.Core/KnownSettings.cs` | better words for the settings of H3MP2 and Cursed; the place to add another mod |
 | `src/Holster.Core/Versions.cs`, `Profiles.cs`, `SaveBackups.cs`, `LogFile.cs` | what their names say |
 | `src/Holster.App/MainModel.cs`, `ModPage.cs` | what the window shows and does |
+| `src/Holster.App/ProgramIcon.cs` | reads the icons of Venture and RETUBED from their programs |
 | `src/Holster.App/*.axaml` | how it looks (Avalonia); the controls are in `Style.axaml` |
 | `src/Holster.Cli` | the command line |
 | `installer/` | the installer, and the licences of the libraries in it |

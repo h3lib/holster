@@ -272,6 +272,37 @@
   <Style Selector="ComboBoxItem:pointerover /template/ Border#face"><Setter Property="Background" Value="#464646" /></Style>
   <Style Selector="ComboBoxItem:focus-visible /template/ Border#face"><Setter Property="BoxShadow" Value="inset 0 0 0 2 #aac2ff" /></Style>
 
+  <Style Selector="ContextMenu">
+    <Setter Property="WindowManagerAddShadowHint" Value="False" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{StaticResource Inset}" BorderBrush="{StaticResource LineStrong}" BorderThickness="1" CornerRadius="6" Padding="4" MinWidth="180">
+          <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" KeyboardNavigation.TabNavigation="Continue" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="ContextMenu > MenuItem">
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="Foreground" Value="{StaticResource Text}" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="face" Background="Transparent" CornerRadius="4" Padding="10,5">
+          <ContentPresenter Name="PART_HeaderPresenter" Content="{TemplateBinding Header}" Foreground="{TemplateBinding Foreground}" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="ContextMenu > MenuItem:selected /template/ Border#face"><Setter Property="Background" Value="#464646" /></Style>
+  <Style Selector="ContextMenu > MenuItem:disabled"><Setter Property="Foreground" Value="#7a7a7a" /></Style>
+  <Style Selector="ContextMenu > Separator">
+    <Setter Property="Height" Value="9" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="Template"><ControlTemplate><Border Height="1" Margin="6,4" Background="#4a4a4a" /></ControlTemplate></Setter>
+  </Style>
+
   <Style Selector="Slider:horizontal">
     <Setter Property="FocusAdorner" Value="{x:Null}" />
     <Setter Property="Cursor" Value="Hand" />

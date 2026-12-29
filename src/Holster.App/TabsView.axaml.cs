@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -30,14 +29,5 @@ sealed partial class TabsView : UserControl
             DefaultExtension = "zip",
         });
         if (file?.TryGetLocalPath() is { } path) await Model.CollectLogs(path);
-    }
-
-    void OnModFolder(object? sender, RoutedEventArgs e) => Show(Model.Selected?.Data?.ModData);
-    void OnOwnFolder(object? sender, RoutedEventArgs e) => Show(Model.OwnFolder);
-
-    void Show(string? folder)
-    {
-        if (Directory.Exists(folder)) Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { folder } })?.Dispose();
-        else Model.Notice = "That folder doesn’t exist yet.";
     }
 }

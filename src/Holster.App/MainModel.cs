@@ -9,6 +9,9 @@ sealed record Setup(string VentureRoot, Func<DataFolder, string> History, string
     public string RetubedSaves { get; init; } = Retubed.DefaultSaves;
     /// <summary>The folders of the RETUBED that are open now.</summary>
     public Func<IReadOnlyList<string>> OpenRetubed { get; init; } = () => [];
+    /// <summary>The program whose icon a copy of the game gets.</summary>
+    public Func<GameCopy?, string?> Program { get; init; } = g => g?.Platform == Platform.Retubed ? Retubed.Program(g) : Venture.Program;
+    /// <summary>Opens a page or a folder.</summary>
     public Action<string> Browse { get; init; } = url => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
 
     public static Setup Real(string ventureRoot) => new(ventureRoot, ModStore.DefaultHistory, Path.Combine(
@@ -31,7 +34,7 @@ sealed class MainModel : Observable
     ModPage? _page;
     readonly SemaphoreSlim _writes = new(1);
     string _profileName = "";
-    bool _busy, _loaded, _gameRuns, _toastUndo;
+    bool _busy, _loaded, _gameRuns, _starting, _toastUndo;
     PlaceModel? _selected;
     string _title = "", _subtitle = "";
     string? _notice, _toast, _undoes;
@@ -51,6 +54,10 @@ sealed class MainModel : Observable
         SaveProfile = new Command(() => _ = KeepProfile(ProfileName));
         AddLoader = new Command(PutLoaderIn);
         RemoveLoader = new Command(TakeLoaderOut);
+        StartGame = new Command(StartSelected);
+        OpenGameFolder = new Command(() => ShowFolder(Selected?.Game?.Folder));
+        OpenModFolder = new Command(() => ShowFolder(Selected?.Data?.ModData));
+        OpenOwnFolder = new Command(() => ShowFolder(Selected?.Data is { } d ? _setup.History(d) : null));
         BackUp = new Command(() => _ = Do(() => Saves(Selected!.Data!).Make(automatic: false) == null ? "Nothing to back up since the last one" : "Save backed up", undo: false));
     }
 
@@ -64,6 +71,10 @@ sealed class MainModel : Observable
     public Command BackUp { get; }
     public Command AddLoader { get; }
     public Command RemoveLoader { get; }
+    public Command StartGame { get; }
+    public Command OpenGameFolder { get; }
+    public Command OpenModFolder { get; }
+    public Command OpenOwnFolder { get; }
     public ObservableCollection<ProfileModel> Profiles { get; } = [];
     public ObservableCollection<BackupModel> Backups { get; } = [];
     public ObservableCollection<ChangeModel> Changes { get; } = [];
@@ -142,11 +153,15 @@ sealed class MainModel : Observable
     public string DropText => OnRetubed ? "You can also drop .qmod files and H3Lib’s .zip anywhere in this window." : "You can also drop .qmod files anywhere in this window.";
     public string LogsText => $"Puts the logs of the game, {(OnRetubed ? "BepInEx" : "the loader and Venture")} and your mod list into one zip. Names, addresses and accounts are taken out where Holster knows them, but look through it before you share it. Holster sends nothing itself.";
     /// <summary>The first thing to do on this copy, so its button is the light one.</summary>
-    public bool WantsLoader => Page == null && (!HasData || Tab == 0) && (WantsLibrary || Selected?.Game?.Loader is LoaderState.Missing or LoaderState.Outdated);
+    public bool WantsLoader => Page == null && (!HasData || Tab == 0) && (WantsLibrary || LacksLoader);
     public bool AddIsFirst => !WantsLoader;
     public string LoaderText => WantsLibrary ? "Get H3Lib" : Selected?.Game?.Loader == LoaderState.Outdated ? "Update the mod loader" : "Add the mod loader";
+    public bool LacksLoader => Selected?.Game?.Loader is LoaderState.Missing or LoaderState.Outdated;
     public bool HasOurLoader => Selected?.Game?.Loader is LoaderState.Installed or LoaderState.Outdated;
     public bool CanChangeLoader => Selected?.Game != null && !GameRuns && !Busy;
+    public bool HasGame => Selected?.Game != null;
+    public bool CanStart => CanChangeLoader && !_starting;
+    public string StartText => GameRuns ? "Running" : _starting ? "Starting…" : OnRetubed ? "Open RETUBED" : "Start game";
     public bool CanChange => HasData && !GameRuns && !Busy;
     public bool CanUndo => Page != null ? Page.Undoes != null : CanChange && _undoes != null;
     public string UndoTip => (Page != null ? Page.Undoes : _undoes) is { } u ? $"Undo: {u}" : "There is nothing to undo";
@@ -156,6 +171,8 @@ sealed class MainModel : Observable
         Raise(nameof(CanChange));
         Raise(nameof(CanChangeLoader));
         Raise(nameof(CanUndo));
+        Raise(nameof(CanStart));
+        Raise(nameof(StartText));
     }
 
     /// <summary>At the start: takes back what was cut off last time, then shows everything.</summary>
@@ -220,7 +237,7 @@ sealed class MainModel : Observable
             _contents = contents;
             var accounts = Everywhere(found).Select(p => p.Data?.Account).Where(a => !string.IsNullOrEmpty(a)).Distinct().Count();
             var was = _selected;
-            Sync(Places, Everywhere(found).Select(p => new PlaceModel(p.Game, p.Data, accounts > 1)).ToList(), p => p.Key, (_, _) => { });
+            Sync(Places, Everywhere(found).Select(p => new PlaceModel(p.Game, p.Data, accounts > 1, ProgramIcon.Of(_setup.Program(p.Game)))).ToList(), p => p.Key, (_, _) => { });
             foreach (var p in Places) p.Note = NoteFor(p);
             // The same copy is a new line once its loader or data is different.
             if (was != null && !Places.Contains(was) && Places.FirstOrDefault(p => was.Game != null ? p.Game?.Folder == was.Game.Folder && (was.Data == null || p.Data?.Folder == was.Data.Folder)
@@ -312,6 +329,31 @@ sealed class MainModel : Observable
         await Do(() => store.Remove(mod.Id) == null ? null : $"Removed {mod.Title}. Its settings are kept");
     }
 
+    async void StartSelected()
+    {
+        if (Selected?.Game is not { } game || !CanStart) return;
+        (Notice, _starting) = (null, true);
+        RaiseCan();
+        try
+        {
+            // A setting that was just typed in goes to its file first.
+            Page?.Settle();
+            await _writes.WaitAsync();
+            _writes.Release();
+            await Task.Run(() => _setup.Machine.Start(game));
+        }
+        catch (Exception e) when (e is ModException or System.ComponentModel.Win32Exception) { Notice = e.Message; }
+        finally { _starting = false; }
+        RaiseCan();
+        CheckGame();
+    }
+
+    void ShowFolder(string? folder)
+    {
+        if (Directory.Exists(folder)) _setup.Browse(folder);
+        else Notice = "That folder doesn’t exist yet.";
+    }
+
     async void PutLoaderIn()
     {
         if (Selected?.Game is not { } game || !CanChangeLoader) return;
@@ -335,7 +377,7 @@ sealed class MainModel : Observable
     async void OpenMultiplayer()
     {
         if (Mods.FirstOrDefault(m => m.Id == Together) is not { } mod) return;
-        await OpenMod(mod, new Multiplayer(_setup.Machine, _setup.VentureRoot, () => GameRuns, Selected?.Game, n => Notice = n, ShowHeadline));
+        await OpenMod(mod, new Multiplayer(_setup.Machine, _setup.VentureRoot, () => GameRuns, n => Notice = n, ShowHeadline));
     }
 
     void ShowHeadline()
@@ -529,7 +571,7 @@ sealed class MainModel : Observable
             };
         if (GameRuns && HasTabs && Tab is (2 or 3)) Subtitle = "H3VR2 is running. Close it to change this.";
         foreach (var name in new[] { nameof(NothingFound), nameof(HasData), nameof(UndoTip), nameof(HasMods), nameof(HasLoose), nameof(HasStray), nameof(HasTabs), nameof(OnPage), nameof(HasBack), nameof(HasMultiplayer),
-            nameof(WantsLoader), nameof(AddIsFirst), nameof(LoaderText), nameof(HasOurLoader), nameof(DropText), nameof(LogsText),
+            nameof(WantsLoader), nameof(AddIsFirst), nameof(LoaderText), nameof(HasOurLoader), nameof(LacksLoader), nameof(HasGame), nameof(DropText), nameof(LogsText),
             nameof(OnMods), nameof(OnProfiles), nameof(OnSaves), nameof(OnHistory), nameof(OnHelp), nameof(ShowsUndo), nameof(HasProfiles), nameof(HasBackups), nameof(HasChanges) }) Raise(name);
         RaiseCan();
     }
@@ -583,8 +625,6 @@ sealed class MainModel : Observable
     ModStore Store(DataFolder d) => ModStore.Of(d, _setup.History(d), _setup.GameRuns);
 
     SaveBackups Saves(DataFolder d) => new(d, _setup.History(d), _setup.GameRuns);
-
-    public string? OwnFolder => Selected?.Data is { } d ? _setup.History(d) : null;
 
     static void Fill<T>(ObservableCollection<T> shown, IEnumerable<T>? now)
     {

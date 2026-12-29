@@ -6,6 +6,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace Holster.Ui;
 
@@ -22,6 +23,13 @@ sealed partial class MainWindow : Window
         MinimizeButton.Click += (_, _) => WindowState = WindowState.Minimized;
         MaximizeButton.Click += (_, _) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
         CloseButton.Click += (_, _) => Close();
+
+        // The menu is about the selected copy, so a click beside them opens none.
+        PlaceList.AddHandler(ContextRequestedEvent, (_, e) =>
+        {
+            if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext is PlaceModel place) _model.Selected = place;
+            else e.Handled = true;
+        }, RoutingStrategies.Tunnel);
 
         AddHandler(DragDrop.DragOverEvent, (_, e) =>
         {

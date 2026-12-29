@@ -7,7 +7,7 @@ sealed record Machine(Func<IReadOnlyList<OwnAddress>> Addresses, Func<int, bool>
     Func<int, Task<bool>> OpenFirewall, Action<GameCopy> Start)
 {
     public static Machine Real { get; } = new(Hosting.Addresses, Hosting.PortIsOpen, p => Hosting.FirewallAllows(Venture.Runtime, p),
-        p => Hosting.OpenFirewall(Venture.Runtime, p), Venture.Start);
+        p => Hosting.OpenFirewall(Venture.Runtime, p), g => { if (g.Platform == Platform.Retubed) Retubed.OpenWindow(g); else Venture.Start(g); });
 }
 
 sealed record AddressModel(string Text, string Reach)
@@ -29,16 +29,9 @@ sealed class Multiplayer : Observable
     bool? _firewall;
     string? _entry;
 
-    public Multiplayer(Machine machine, string ventureRoot, Func<bool> gameRuns, GameCopy? game, Action<string?> notice, Action changed)
+    public Multiplayer(Machine machine, string ventureRoot, Func<bool> gameRuns, Action<string?> notice, Action changed)
     {
         (_machine, _ventureRoot, _gameRuns, _notice, _changed) = (machine, ventureRoot, gameRuns, notice, changed);
-        CanStart = game != null;
-        StartGame = new Command(async () =>
-        {
-            _notice(null);
-            try { await Task.Run(() => _machine.Start(game!)); }
-            catch (Exception e) when (e is ModException or System.ComponentModel.Win32Exception) { _notice(e.Message); }
-        });
         LetIn = new Command(async () =>
         {
             if (_opening) return;
@@ -50,10 +43,8 @@ sealed class Multiplayer : Observable
         Join = new Command(TakeAddress);
     }
 
-    public Command StartGame { get; }
     public Command LetIn { get; }
     public Command Join { get; }
-    public bool CanStart { get; }
     public ObservableCollection<AddressModel> Addresses { get; } = [];
     public SettingModel? Port { get => _port; private set => Set(ref _port, value); }
 
@@ -67,7 +58,6 @@ sealed class Multiplayer : Observable
     }
     public bool Hosts => Mode == 0;
     public bool Joins => Mode == 1;
-    public bool ShowsStart => CanStart && !_gameRuns();
     public bool AsksFirewall => Hosts && _firewall == false;
     public bool NoAddress => Hosts && Addresses.Count == 0;
 
@@ -141,7 +131,7 @@ sealed class Multiplayer : Observable
         if (port != PortNumber || hosts != Hosts) return;   // changed meanwhile, so another look is on its way
         (_portIsOpen, _firewall, _session) = (open, firewall, session);
         ShowAddresses(addresses);
-        foreach (var name in new[] { nameof(ShowsStart), nameof(AsksFirewall), nameof(NoAddress) }) Raise(name);
+        foreach (var name in new[] { nameof(AsksFirewall), nameof(NoAddress) }) Raise(name);
         _changed();
     }
 

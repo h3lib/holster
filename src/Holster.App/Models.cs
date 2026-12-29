@@ -3,15 +3,18 @@ using System.Windows.Input;
 namespace Holster.Ui;
 
 /// <summary>One line in the sidebar: a copy of the game with its data, or data without a game.</summary>
-sealed class PlaceModel(GameCopy? game, DataFolder? data, bool nameAccount) : Observable
+sealed class PlaceModel(GameCopy? game, DataFolder? data, bool nameAccount, Avalonia.Media.Imaging.Bitmap? icon) : Observable
 {
     string _note = "";
 
     public GameCopy? Game { get; } = game;
     public DataFolder? Data { get; } = data;
     public string Key { get; } = $"{game?.Folder}|{game?.Loader}|{data?.Folder}";
-    public string Name { get; } = (game == null ? "Other data" : game.Platform == Platform.Retubed ? game.Title : game.Version) + (nameAccount && data is { Account.Length: > 0 } ? $" ({data.Account})" : "");
-    public string Tip { get; } = (game?.Folder ?? data?.Folder)!;
+    public string Name { get; } = (game == null ? "Other data" : game.Platform == Platform.Retubed ? game.Title : $"Venture {game.Version}") + (nameAccount && data is { Account.Length: > 0 } ? $" ({data.Account})" : "");
+    public string Tip { get; } = game == null ? $"Mods and saves of a copy of the game that isn’t on this PC\n{data?.Folder}" : $"H3VR2 in {(game.Platform == Platform.Retubed ? "RETUBED" : "Venture")}\n{game.Folder}";
+    public Avalonia.Media.Imaging.Bitmap? Icon { get; } = icon;
+    /// <summary>Instead of the icon, if the program isn't in its usual folder.</summary>
+    public string Letter { get; } = game?.Platform == Platform.Retubed ? "R" : "V";
     public string Note { get => _note; set => Set(ref _note, value); }
 }
 
