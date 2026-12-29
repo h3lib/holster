@@ -254,7 +254,7 @@ public class ModStore
         }
     }
 
-    /// <summary>Removes a mod. Its settings stay.</summary>
+    /// <summary>Removes a mod. Its settings and what it keeps in its folder stay.</summary>
     public Change? Remove(string id)
     {
         var title = Installed(id)?.Manifest?.Title ?? id;
@@ -272,7 +272,10 @@ public class ModStore
     {
         var kept = Directory.GetFiles(Full("Mods/" + m.Id), "*", SearchOption.AllDirectories)
             .Select(f => Path.GetRelativePath(Root, f).Replace('\\', '/')).ToList();
-        foreach (var file in kept) files[file] = null;
+        // What else is there the mod made itself, such as Toppings' list of a player's items. It stays, like settings.
+        var brought = (m.Manifest?.AllFiles() ?? kept.Select(f => Path.GetFileName(f)).Where(f => f.EndsWith(".so", StringComparison.OrdinalIgnoreCase)))
+            .Append("mod.json").Select(f => ModFolder.Kept(m.Id, f)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in kept.Where(brought.Contains)) files[file] = null;
 
         // Without a readable mod.json, the libraries in the mod's own folder tell which files it has in the loader's.
         var loaded = m.Manifest?.Loaded() ?? kept.Select(f => Path.GetFileName(f)).Where(f => f.EndsWith(".so", StringComparison.OrdinalIgnoreCase))

@@ -99,6 +99,40 @@ public sealed class StoreTests : IDisposable
     }
 
     [Fact]
+    public void What_a_mod_keeps_in_its_own_folder_survives_update_and_removal()
+    {
+        _pc.Store.Install(_pc.Mod("toppings"));
+        _pc.Write("Mods/toppings/kept.json", [1, 2, 3]);
+        _pc.Write("Mods/toppings/more/deep.json", [4]);
+
+        _pc.Store.Install(_pc.Mod("toppings", "1.1.0", "new"));
+        Assert.Equal("1.1.0", _pc.Installed("toppings")!.Manifest!.Version);
+        Assert.Equal([1, 2, 3], _pc.Bytes("Mods/toppings/kept.json"));
+
+        _pc.Store.Remove("toppings");
+        Assert.Null(_pc.Installed("toppings"));
+        Assert.False(_pc.Has("Mods/toppings/libtoppings.so"));
+        Assert.Equal([1, 2, 3], _pc.Bytes("Mods/toppings/kept.json"));
+        Assert.Equal([4], _pc.Bytes("Mods/toppings/more/deep.json"));
+
+        _pc.Store.Install(_pc.Mod("toppings", "1.1.0", "new"));
+        Assert.Equal(ModState.On, _pc.Installed("toppings")!.State);
+        Assert.Equal([1, 2, 3], _pc.Bytes("Mods/toppings/kept.json"));
+    }
+
+    [Fact]
+    public void A_damaged_manifest_does_not_cost_what_the_mod_keeps()
+    {
+        _pc.Store.Install(_pc.Mod("toppings"));
+        _pc.Write("Mods/toppings/kept.json", [1, 2, 3]);
+        _pc.Write("Mods/toppings/mod.json", [0]);
+
+        _pc.Store.Install(_pc.Mod("toppings", "1.1.0", "new"));
+        Assert.Equal(ModState.On, _pc.Installed("toppings")!.State);
+        Assert.Equal([1, 2, 3], _pc.Bytes("Mods/toppings/kept.json"));
+    }
+
+    [Fact]
     public void A_shared_library_stays_until_its_last_mod_goes()
     {
         _pc.Store.Install(WithLibrary("one", "same"));
