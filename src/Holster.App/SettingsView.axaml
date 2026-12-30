@@ -32,6 +32,28 @@
       </StackPanel>
     </Border>
 
+    <Border Classes="card" Padding="24,0" ClipToBounds="True" IsVisible="{Binding HasRemoved}">
+      <StackPanel Margin="0,18,0,-2">
+        <TextBlock Classes="heading" Text="Removed from Holster" />
+        <ItemsControl ItemsSource="{Binding Removed}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="ui:RemovedModel">
+              <Border Classes="line">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                    <TextBlock Classes="name" Text="{Binding Name}" />
+                    <TextBlock Classes="dim small" Text="{Binding Folder}" />
+                  </StackPanel>
+                  <Button Grid.Column="1" VerticalAlignment="Center" Content="Add back" Command="{Binding Add}" AutomationProperties.Name="{Binding AddName}"
+                          IsEnabled="{Binding $parent[Window].((ui:MainModel)DataContext).IsIdle}" />
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Border>
+
     <Border Classes="card" Padding="24">
       <StackPanel>
         <Grid ColumnDefinitions="Auto,*">

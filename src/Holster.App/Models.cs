@@ -9,6 +9,8 @@ sealed class PlaceModel(GameCopy? game, DataFolder? data, bool nameAccount, Aval
 
     public GameCopy? Game { get; } = game;
     public DataFolder? Data { get; } = data;
+    /// <summary>What tells it from the others, for as long as it is on this PC.</summary>
+    public string Folder { get; } = game?.Folder ?? data!.Folder;
     public string Key { get; } = $"{game?.Folder}|{game?.Loader}|{data?.Folder}";
     public string Name { get; } = (game == null ? "Other data" : game.Platform == Platform.Retubed ? game.Title : $"Venture {game.Version}") + (nameAccount && data is { Account.Length: > 0 } ? $" ({data.Account})" : "");
     public string Tip { get; } = game == null ? $"Mods and saves of a copy of the game that isn’t on this PC\n{data?.Folder}" : $"H3VR2 in {(game.Platform == Platform.Retubed ? "RETUBED" : "Venture")}\n{game.Folder}";

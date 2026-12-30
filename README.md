@@ -54,7 +54,8 @@ Uninstalling, in Windows' settings, leaves your mods, the mod loader in the game
 ## Use
 
 Pick a copy of the game on the left. Its icon says whether it is Venture’s or RETUBED. Right-click one to start it, open its folders, back up its saves, or add and
-take out the mod loader. If one is missing, use "Add a game folder". Add mods with the button or drop `.qmod` files into the window; Ctrl+Z undoes.
+take out the mod loader. "Remove from Holster" there only takes it off the list: its files stay, and Settings can add it back.
+If one is missing, use "Add a game folder". Add mods with the button or drop `.qmod` files into the window; Ctrl+Z undoes.
 
 ### RETUBED
 

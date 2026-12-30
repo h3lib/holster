@@ -10,6 +10,13 @@ sealed record Updater(HttpClient Http, string Version, bool IsInstalled, string 
         setup => Programs.Start(setup, ["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/REOPEN=yes"], Path.GetDirectoryName(setup)!));
 }
 
+sealed record RemovedModel(RemovedCopy Copy, Command Add)
+{
+    public string Name => Copy.Name;
+    public string Folder => Copy.Folder;
+    public string AddName => "Add back " + Copy.Name;
+}
+
 /// <summary>Holster's own settings, its updates, and what it is.</summary>
 sealed class SettingsPage : Observable
 {
@@ -27,6 +34,16 @@ sealed class SettingsPage : Observable
         News = new Command(() => setup.Browse(_newer?.Page ?? Updates.Page + "/releases"));
         Project = new Command(() => setup.Browse(Updates.Page));
         Report = new Command(() => setup.Browse(Updates.Page + "/issues"));
+    }
+
+    /// <summary>The copies that were taken off the list.</summary>
+    public IReadOnlyList<RemovedModel> Removed => _main.Settings.Removed.Select(r => new RemovedModel(r, new Command(() => _ = _main.BringBack(r)))).ToList();
+    public bool HasRemoved => _main.Settings.Removed.Count > 0;
+
+    public void ShowRemoved()
+    {
+        Raise(nameof(Removed));
+        Raise(nameof(HasRemoved));
     }
 
     public Command Check { get; }

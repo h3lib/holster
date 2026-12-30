@@ -157,7 +157,7 @@ public sealed class WindowTests : IDisposable
             RightClick(list.ContainerFromIndex(0)!);
             Assert.True(menu.IsOpen);
             Assert.Equal("Venture 20261221A", model.Selected!.Name);
-            Assert.Equal(["Start game", "Open game folder", "Add the mod loader"], Lines());
+            Assert.Equal(["Start game", "Open game folder", "Add the mod loader", "Remove from Holster"], Lines());
             Shot(window, "menu-no-loader");
             Choose("Open game folder");
             Assert.Equal([newer], _browsed);
@@ -165,12 +165,12 @@ public sealed class WindowTests : IDisposable
 
             RightClick(list.ContainerFromIndex(2)!);
             Assert.Equal("RETUBED 0.3.4", model.Selected!.Name);
-            Assert.Equal(["Open RETUBED", "Open game folder", "Open mod folder", "Back up saves"], Lines());
+            Assert.Equal(["Open RETUBED", "Open game folder", "Open mod folder", "Back up saves", "Remove from Holster"], Lines());
             Shot(window, "menu-retubed");
             menu.Close();
 
             RightClick(list.ContainerFromIndex(1)!);
-            Assert.Equal(["Start game", "Open game folder", "Open mod folder", "Back up saves"], Lines());
+            Assert.Equal(["Start game", "Open game folder", "Open mod folder", "Back up saves", "Remove from Holster"], Lines());
             Shot(window, "menu");
             Choose("Start game");
             await Until(() => _started.Count > 0);
@@ -295,6 +295,61 @@ public sealed class WindowTests : IDisposable
             Assert.False(model.IsWorking);
             Assert.Contains(seen, s => s is { Title: "Installing Big 1.0.0", Step: "Copying into the game", Part: > 0 });
             Shot(window, "installed");
+        });
+    }
+
+    [Fact]
+    public Task A_removed_copy_stays_away_until_it_is_added_back()
+    {
+        var second = _pc.AddGame("200609-1", "20261221A", loader: true);
+        var file = Path.Combine(_pc.Top, "settings.json");
+        return Run(async (window, model) =>
+        {
+            Assert.Equal(2, model.Places.Count);
+            model.Selected = model.Places.First(p => p.Folder == second);
+            var name = model.Selected.Name;
+            model.RemoveCopy.Execute(null);
+            await Until(() => model.HasQuestion);
+            Shot(window, "remove-question");
+            model.Question!.Cancel.Execute(null);
+            await Until(() => !model.HasQuestion);
+            Assert.Equal(2, model.Places.Count);
+
+            await Remove();
+            Assert.DoesNotContain(model.Places, p => p.Folder == second);
+            Assert.NotNull(model.Selected);
+            Assert.True(Directory.Exists(second));
+            Assert.Equal(new RemovedCopy(second, name), Assert.Single(Settings.Load(file).Removed));
+            await model.Reload();
+            Assert.Single(model.Places);
+
+            Click(window, Find<Button>(window, "Settings"));
+            Shot(window, "removed");
+            Click(window, Find<Button>(window, "Add back " + name));
+            await Until(() => model.Places.Count == 2);
+            Assert.Empty(Settings.Load(file).Removed);
+            Assert.False(model.Preferences.HasRemoved);
+
+            // Picking the folder does it too.
+            model.OnSettings = false;
+            model.Selected = model.Places.First(p => p.Folder == second);
+            await Remove();
+            await Remove();
+            Assert.Equal("No games in Holster", model.Title);
+            Shot(window, "all-removed");
+            await model.PickLibrary(second);
+            Assert.Equal(second, Assert.Single(model.Places).Folder);
+            await model.PickLibrary(_pc.Library);
+            Assert.Equal(2, model.Places.Count);
+
+            async Task Remove()
+            {
+                var count = model.Places.Count;
+                model.RemoveCopy.Execute(null);
+                await Until(() => model.HasQuestion);
+                model.Question!.Accept.Execute(null);
+                await Until(() => model.Places.Count == count - 1);
+            }
         });
     }
 

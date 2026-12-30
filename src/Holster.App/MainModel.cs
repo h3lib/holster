@@ -64,6 +64,7 @@ sealed class MainModel : Observable
         RemoveLoader = new Command(TakeLoaderOut);
         StartGame = new Command(StartSelected);
         QuitGame = new Command(QuitRunning);
+        RemoveCopy = new Command(RemoveSelected);
         OpenSettings = new Command(() => OnSettings = true);
         CloseSettings = new Command(() => OnSettings = false);
         OpenGameFolder = new Command(() => ShowFolder(Selected?.Game?.Folder));
@@ -86,6 +87,7 @@ sealed class MainModel : Observable
     public Command RemoveLoader { get; }
     public Command StartGame { get; }
     public Command QuitGame { get; }
+    public Command RemoveCopy { get; }
     public Command OpenSettings { get; }
     public Command CloseSettings { get; }
     public Command OpenGameFolder { get; }
@@ -452,6 +454,27 @@ sealed class MainModel : Observable
         CheckGame();
     }
 
+    async void RemoveSelected()
+    {
+        if (Selected is not { } place || Busy) return;
+        if (!await Ask($"Remove {place.Name} from Holster?", ["The game, its mods and its saves stay on this PC. Holster stops backing up its saves.", "You can add it back in Settings."], "Remove")) return;
+        Page?.Settle();
+        (Notice, Page, _tab) = (null, null, 0);
+        Raise(nameof(Tab));
+        Change(s => s with { Removed = [.. s.Removed.Where(r => !r.Is(place.Folder)), new RemovedCopy(place.Folder, place.Name)] });
+        Preferences.ShowRemoved();
+        await Reload();
+        if (Notice == null) Say($"Removed {place.Name} from Holster", undo: false);
+    }
+
+    public async Task BringBack(RemovedCopy copy)
+    {
+        Change(s => s with { Removed = s.Removed.Where(r => r != copy).ToList() });
+        Preferences.ShowRemoved();
+        await Reload();
+        if (Notice == null) Say(Places.Any(p => copy.Is(p.Folder)) ? $"{copy.Name} is back" : $"{copy.Name} isn’t on this PC any more", undo: false);
+    }
+
     void ShowFolder(string? folder)
     {
         if (Directory.Exists(folder)) _setup.Browse(folder);
@@ -607,6 +630,11 @@ sealed class MainModel : Observable
         Notice = null;
         OnSettings = false;
         if (!Settings.Libraries.Contains(library, StringComparer.OrdinalIgnoreCase)) Change(s => s with { Libraries = [.. s.Libraries, library] });
+        // The one that was picked comes back, or all in there if it was the folder of several.
+        var back = Settings.Removed.Where(r => new RemovedCopy(folder, "").IsIn(r.Folder)).ToList();
+        if (back.Count == 0) back = Settings.Removed.Where(r => r.IsIn(library)).ToList();
+        if (back.Count > 0) Change(s => s with { Removed = s.Removed.Except(back).ToList() });
+        Preferences.ShowRemoved();
         await Reload();
     }
 
@@ -676,7 +704,9 @@ sealed class MainModel : Observable
         LooseFiles.Clear();
         foreach (var f in c?.Mods.LooseFiles ?? []) LooseFiles.Add(f);
         _undoes = c?.Changes.FirstOrDefault(x => x.State == ChangeState.Done)?.What;
-        (Title, Subtitle) = Selected == null
+        (Title, Subtitle) = Selected == null && Settings.Removed.Count > 0
+            ? ("No games in Holster", "You removed them. Settings can add them back.")
+            : Selected == null
             ? ("H3VR2 wasn’t found", "Holster knows of no copy in Venture or RETUBED on this PC. If you have one, pick the folder Venture installs games in, or the one of RETUBED.")
             : Page != null ? Page.Multiplayer?.Headline() ?? (Page.Title, Page.Subtitle)
             : OnMultiplayer ? ("H3MP2", "")   // for the moment until its page is there
@@ -741,7 +771,12 @@ sealed class MainModel : Observable
     static Task<List<string>> Users(ModStore store, ModModel mod) => Task.Run(() =>
         store.NeededBy(mod.Id).Where(m => m.State != ModState.Off).Select(m => m.Manifest!.Title).ToList());
 
-    Found Find() => Retubed.AddTo(Venture.Find(_setup.VentureRoot, Settings.Libraries), Settings.Libraries, _setup.RetubedSaves);
+    Found Find()
+    {
+        var all = Retubed.AddTo(Venture.Find(_setup.VentureRoot, Settings.Libraries), Settings.Libraries, _setup.RetubedSaves);
+        bool Stays(string folder) => !Settings.Removed.Any(r => r.Is(folder));
+        return all with { Games = all.Games.Where(g => Stays(g.Folder)).ToList(), OtherData = all.OtherData.Where(d => Stays(d.Folder)).ToList() };
+    }
 
     ModStore Store(DataFolder d) => ModStore.Of(d, _setup.History(d), _setup.GameRuns);
 

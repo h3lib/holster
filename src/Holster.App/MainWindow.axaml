@@ -53,6 +53,8 @@
               <MenuItem Header="{Binding LoaderText}" Command="{Binding AddLoader}" IsVisible="{Binding LacksLoader}" IsEnabled="{Binding CanChangeLoader}" />
               <Separator IsVisible="{Binding HasOurLoader}" />
               <MenuItem Header="Take out the mod loader" Command="{Binding RemoveLoader}" IsVisible="{Binding HasOurLoader}" IsEnabled="{Binding CanChangeLoader}" />
+              <Separator />
+              <MenuItem Header="Remove from Holster" Command="{Binding RemoveCopy}" IsEnabled="{Binding IsIdle}" />
             </ContextMenu>
           </ListBox.ContextMenu>
           <ListBox.ItemTemplate>
