@@ -25,7 +25,8 @@ sealed class History(string root, string folder, Func<bool> gameIsRunning)
     const string ListName = "change.json", TempEnding = ".holster-new";
 
     /// <summary>Works out the new files and puts them in place. A null content deletes the file. Nothing to do gives null.</summary>
-    public Change? Run(string what, Func<Dictionary<string, byte[]?>> plan)
+    /// <param name="doing">What the user reads while the files are written.</param>
+    public Change? Run(string what, Func<Dictionary<string, byte[]?>> plan, string doing = "Copying into the game")
     {
         using var _ = Lock();
         PutBackUnfinished();
@@ -42,7 +43,7 @@ sealed class History(string root, string folder, Func<bool> gameIsRunning)
             var keeping = new Bytes("Keeping the old files for undo", keep.Sum(i => new FileInfo(Full(files[i].Key)).Length));
             foreach (var i in keep) Write(Old(dir, i), File.ReadAllBytes(Full(files[i].Key)), keeping);
             Save(dir, change);
-            var copying = new Bytes("Copying into the game", files.Sum(f => f.Value?.LongLength ?? 0));
+            var copying = new Bytes(doing, files.Sum(f => f.Value?.LongLength ?? 0));
             foreach (var (path, content) in files) Put(path, content, copying);
             change = change with { State = ChangeState.Done };
             Save(dir, change);

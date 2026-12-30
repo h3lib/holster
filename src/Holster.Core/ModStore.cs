@@ -75,9 +75,9 @@ public class ModStore
     /// <summary>Deletes what undo needs and the earlier versions. The mods stay as they are.</summary>
     public void ClearKept() => _history.Clear(_versions);
 
-    Change? Run(string what, Func<Dictionary<string, byte[]?>> plan)
+    Change? Run(string what, Func<Dictionary<string, byte[]?>> plan, string doing = "Copying into the game")
     {
-        var change = _history.Run(what, plan);
+        var change = _history.Run(what, plan, doing);
         Trim();
         return change;
     }
@@ -243,7 +243,7 @@ public class ModStore
             foreach (var (file, content) in p.Settings)
                 if (SafePath.IsName(file) && IsSettings(file)) files[SettingsPlace + file] = content;
             return files;
-        });
+        }, "Switching the mods and settings");
     }
 
     /// <summary>The mods a profile wants on that aren't installed.</summary>
@@ -268,7 +268,7 @@ public class ModStore
             Switch(files, m, on);
             SetState(files, (m.Id, on));
             return files;
-        });
+        }, on ? "Moving it back into the game" : "Moving it out of the game");
     }
 
     private protected virtual void Switch(Dictionary<string, byte[]?> files, InstalledMod m, bool on)

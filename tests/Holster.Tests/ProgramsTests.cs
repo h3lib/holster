@@ -53,7 +53,12 @@ public sealed class ProgramsTests
         Steps.Listener = steps.Add;
         pc.Store.Install(Big("1.1.0"));
         pc.Store.Undo();
+        var before = steps.Count;
+        pc.Store.SetOn("big", false);
+        pc.Store.SetOn("big", true);
+        Assert.Equal(["Moving it out of the game", "Moving it back into the game"], steps.Skip(before).Select(s => s.What).Where(w => w.StartsWith("Moving") || w.StartsWith("Copying")).Distinct());
         Steps.Listener = null;
+        steps.RemoveRange(before, steps.Count - before);
         var said = steps.Select(s => s.What).Distinct().ToList();
         foreach (var what in new[] { "Unpacking libbig.so", "Keeping the old files for undo", "Copying into the game", "Saving BIG 1.1.0 to go back to", "Putting the old files back" })
         {

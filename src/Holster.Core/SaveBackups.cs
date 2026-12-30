@@ -64,7 +64,7 @@ public sealed class SaveBackups(DataFolder data, string folder, Func<bool> gameI
             var files = Current().ToDictionary(f => f, _ => (byte[]?)null, StringComparer.OrdinalIgnoreCase);
             foreach (var (name, content) in saved) files[name] = content;
             return files;
-        });
+        }, "Putting the save back");
     }
 
     public string? Recover() => _history.Recover();
