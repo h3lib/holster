@@ -28,6 +28,7 @@ public sealed class SaveBackups(DataFolder data, string folder, Func<bool> gameI
     public Backup? Make(bool automatic)
     {
         if (gameIsRunning()) throw new ModException("H3VR2 is running, and may be saving right now. Close it first.");
+        Steps.Say("Backing up your saves");
         var now = Current().ToDictionary(f => f, f => File.ReadAllBytes(Full(f)));
         if (now.Count == 0) return null;
         if (All().FirstOrDefault() is { } last && SameAs(last.File, now)) return null;

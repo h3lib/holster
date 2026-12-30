@@ -24,6 +24,9 @@ sealed partial class MainWindow : Window
         MaximizeButton.Click += (_, _) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
         CloseButton.Click += (_, _) => Close();
 
+        model.CloseWindow = Close;
+        PlaceList.Tapped += (_, e) => { if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true) != null) _model.OnSettings = false; };
+
         // The menu is about the selected copy, so a click beside them opens none.
         PlaceList.AddHandler(ContextRequestedEvent, (_, e) =>
         {
@@ -60,7 +63,8 @@ sealed partial class MainWindow : Window
     protected override void OnKeyDown(KeyEventArgs e)
     {
         if (e.Key == Key.Escape && _model.Question != null) _model.Question.Cancel.Execute(null);
-        else if (e is { Key: Key.Z, KeyModifiers: KeyModifiers.Control } && _model.Question == null) _model.UndoLast.Execute(null);
+        else if (e is { Key: Key.Z, KeyModifiers: KeyModifiers.Control } && _model.Question == null && !_model.OnSettings) _model.UndoLast.Execute(null);
+        else if (e.Key == Key.Escape && _model.OnSettings) _model.OnSettings = false;
         else if (e.Key == Key.Escape && _model.HasBack) _model.Back.Execute(null);
         else { base.OnKeyDown(e); return; }
         e.Handled = true;

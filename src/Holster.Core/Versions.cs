@@ -22,12 +22,19 @@ sealed class VersionFolder(string folder, string modsFolder)
         {
             File.Delete(to + ".new");
             using (var zip = ZipFile.Open(to + ".new", ZipArchiveMode.Create))
-                foreach (var n in names) zip.CreateEntryFromFile(Path.Combine(own, n), n);
+                foreach (var n in names)
+                {
+                    using var from = File.OpenRead(Path.Combine(own, n));
+                    using var entry = zip.CreateEntry(n).Open();
+                    BigFile.Copy(from, entry, from.Length, Saving(m.Title, m.Version));
+                }
             File.Move(to + ".new", to);
         }
         File.SetLastWriteTimeUtc(to, DateTime.UtcNow);
         foreach (var old in Files(m.Id).Skip(Keep)) File.Delete(old);
     }
+
+    static string Saving(string title, string version) => $"Saving {title} {version}".TrimEnd() + " to go back to";
 
     /// <summary>A mod that is kept as the .qmod it came in.</summary>
     public void Add(string id, string qmod)
@@ -36,7 +43,8 @@ sealed class VersionFolder(string folder, string modsFolder)
         Directory.CreateDirectory(Path.GetDirectoryName(to)!);
         if (!File.Exists(to))
         {
-            File.Copy(qmod, to + ".new", overwrite: true);
+            using (var from = File.OpenRead(qmod))
+            using (var copy = File.Create(to + ".new")) BigFile.Copy(from, copy, from.Length, Saving(id, ""));
             File.Move(to + ".new", to);
         }
         File.SetLastWriteTimeUtc(to, DateTime.UtcNow);

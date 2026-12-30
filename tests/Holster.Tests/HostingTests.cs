@@ -70,8 +70,8 @@ public sealed class HostingTests
     [Fact]
     public void A_start_that_Venture_gives_up_is_told()
     {
-        static System.Diagnostics.ProcessStartInfo Ends(int code) => new("cmd.exe", $"/d /c exit {code}") { CreateNoWindow = true };
-        Venture.Launch(Ends(0));
-        Assert.Contains("from Venture itself", Assert.Throws<ModException>(() => Venture.Launch(Ends(1))).Message);
+        static void Ends(int code) => Venture.Launch(ProgramsTests.Cmd, ["/d", "/c", "exit", $"{code}"], Path.GetTempPath(), hidden: true);
+        Ends(0);
+        Assert.Contains("from Venture itself", Assert.Throws<ModException>(() => Ends(1)).Message);
     }
 }

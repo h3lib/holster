@@ -2,28 +2,32 @@ using System.Text.Json;
 
 namespace Holster.Ui;
 
-/// <summary>The game folders the user picked by hand. Everything else is found anew at each start.</summary>
-static class Settings
+/// <summary>What the user chose in Holster itself. Everything else is found anew at each start.</summary>
+/// <param name="Libraries">The game folders that were picked by hand.</param>
+sealed record Settings(IReadOnlyList<string> Libraries, bool LooksForUpdates = true)
 {
-    public static List<string> Load(string file)
+    public static Settings Load(string file)
     {
         try
         {
             using var json = JsonDocument.Parse(File.ReadAllBytes(file));
-            return json.RootElement.GetProperty("libraries").EnumerateArray().Select(l => l.GetString()!).ToList();
+            var all = json.RootElement;
+            return new(all.TryGetProperty("libraries", out var l) ? l.EnumerateArray().Select(x => x.GetString()!).ToList() : [],
+                !all.TryGetProperty("looksForUpdates", out var u) || u.GetBoolean());
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or KeyNotFoundException) { return []; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { return new([]); }
     }
 
-    public static void Save(string file, IEnumerable<string> libraries)
+    public void Save(string file)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         using var to = File.Create(file);
         using var json = new Utf8JsonWriter(to, new JsonWriterOptions { Indented = true });
         json.WriteStartObject();
         json.WriteStartArray("libraries");
-        foreach (var l in libraries) json.WriteStringValue(l);
+        foreach (var l in Libraries) json.WriteStringValue(l);
         json.WriteEndArray();
+        json.WriteBoolean("looksForUpdates", LooksForUpdates);
         json.WriteEndObject();
     }
 }

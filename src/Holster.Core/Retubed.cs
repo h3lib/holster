@@ -28,17 +28,21 @@ public static class Retubed
     }
 
     /// <summary>The folders of those that are open now.</summary>
-    public static IReadOnlyList<string> Open() => Programs().Select(p => FolderOf(Path.GetDirectoryName(p)!)).OfType<string>()
+    public static IReadOnlyList<string> Open() => Paths().Select(p => FolderOf(Path.GetDirectoryName(p)!)).OfType<string>()
         .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
     /// <summary>The game's program has the same name as the window that starts it.</summary>
-    public static bool GameIsRunning() => Programs().Any(p => Path.GetFileName(Path.GetDirectoryName(p)) == "game");
+    public static bool GameIsRunning() => Paths().Any(IsGame);
+
+    static bool IsGame(string path) => Path.GetFileName(Path.GetDirectoryName(path)) == "game";
+
+    internal static bool IsGame(Process p) => PathOf(p) is { } path && IsGame(path);
 
     /// <summary>The program with its window.</summary>
     public static string Program(GameCopy game) => Path.Combine(game.Folder, "RETUBED.exe");
 
     /// <summary>Opens its window. Play there looks for the headset before it starts the game, so Holster leaves that to it.</summary>
-    public static void OpenWindow(GameCopy game) => Process.Start(new ProcessStartInfo(Program(game)) { WorkingDirectory = game.Folder })?.Dispose();
+    public static void OpenWindow(GameCopy game) => Programs.Start(Program(game), [], game.Folder);
 
     static bool IsHere(string folder) => File.Exists(Path.Combine(folder, "RETUBED.exe")) && File.Exists(Path.Combine(folder, "app", "release.json"));
 
@@ -62,13 +66,18 @@ public static class Retubed
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { return null; }
     }
 
-    static List<string> Programs()
+    static List<string> Paths()
     {
         var found = new List<string>();
         foreach (var p in Process.GetProcessesByName("RETUBED"))
             using (p)
-                try { if (p.MainModule?.FileName is { } file) found.Add(file); }
-                catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { }   // it just ended, or isn't ours to see
+                if (PathOf(p) is { } file) found.Add(file);
         return found;
+    }
+
+    static string? PathOf(Process p)
+    {
+        try { return p.MainModule?.FileName; }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { return null; }   // it just ended, or isn't ours to see
     }
 }

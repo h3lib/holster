@@ -26,13 +26,16 @@ and a real headset.
 - Changes the settings of every mod that has a `.cfg` file, also while the game runs. Only the value is replaced.
 - Has a page for H3MP2: host in your own game, join a friend's address or play alone, also while the game runs. It shows your
   addresses, whether the server is up and who is there, and has all settings of the mod. Can add the Windows Firewall rule.
-- Starts the game. For RETUBED it opens its window, where you press Play.
+- Starts the game and quits it. For RETUBED it opens its window, where you press Play. The game stays open when you close Holster.
+- Shows what it is doing and how far it is, such as when it copies a big mod.
+- Updates itself, under Settings.
 - Goes back to earlier versions: up to 6 builds of each mod are kept.
 - Keeps those old copies to about 2 GB for each copy of the game. The oldest go first, and the History tab can clear them.
 - Profiles keep which mods are on and all their settings.
 - Backs up your saves when it starts and after you play, if they changed, and restores them.
 - Puts the logs into one zip for a mod's author, without the names, addresses and account numbers it can recognise.
-- Changes no mods or saves while the game runs. Sends nothing anywhere.
+- Changes no mods or saves while the game runs.
+- Asks GitHub for a newer version when it starts. Sends nothing about you or your mods. Settings has a switch for it.
 
 | Settings of a mod | Multiplayer with H3MP2 |
 |---|---|
@@ -41,8 +44,9 @@ and a real headset.
 ## Install
 
 Download `Holster-<version>-setup.exe` from the [releases](https://github.com/h3lib/holster/releases) and run it. It installs for you alone, so it
-needs no administrator. It isn't signed, so Windows may warn about it: "More info", then "Run anyway". A newer one installs over the old one. The
-`.zip` there is the same program without an installer.
+needs no administrator. It isn't signed, so Windows may warn about it: "More info", then "Run anyway". A newer one installs over the old one.
+From 0.4.0 on, Holster can do that itself: Settings, then "Update now". It checks the download against the hash GitHub gives.
+The `.zip` there is the same program without an installer. It only tells you about a newer version.
 
 Uninstalling, in Windows' settings, leaves your mods, the mod loader in the game, and Holster's save backups and profiles in
 `%LOCALAPPDATA%\Holster`. To take the loader out as well, do that first, under Help.
@@ -139,6 +143,9 @@ Any `key=value` line in `<mod id>.cfg` gets a control, and a comment after it he
 | `src/Holster.App/MainModel.cs`, `ModPage.cs` | what the window shows and does |
 | `src/Holster.App/ProgramIcon.cs` | reads the icons of Venture and RETUBED from their programs |
 | `src/Holster.App/*.axaml` | how it looks (Avalonia); the controls are in `Style.axaml` |
+| `src/Holster.Core/Programs.cs` | starts the game apart from Holster, and quits it |
+| `src/Holster.Core/Updates.cs`, `src/Holster.App/SettingsPage.cs` | finds and gets a newer Holster; the settings page |
+| `src/Holster.Core/Steps.cs` | how long work tells the window what it is doing |
 | `src/Holster.Cli` | the command line |
 | `installer/` | the installer, and the licences of the libraries in it |
 

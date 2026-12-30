@@ -24,12 +24,27 @@
   <Panel>
     <Grid ColumnDefinitions="228,*" IsEnabled="{Binding Question, Converter={x:Static ObjectConverters.IsNull}}">
       <DockPanel Margin="6,4,10,14">
-        <Button DockPanel.Dock="Bottom" Classes="quiet" Content="Add a game folder" HorizontalAlignment="Left" Click="OnPickFolder" />
-        <ListBox Classes="nav" ItemsSource="{Binding Places}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Copies of the game" Name="PlaceList">
+        <StackPanel DockPanel.Dock="Bottom" Spacing="2">
+          <Button Classes="quiet side" Click="OnPickFolder" AutomationProperties.Name="Add a game folder">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Path Data="M6.5,1 V12 M1,6.5 H12" />
+              <TextBlock Text="Add a game folder" />
+            </StackPanel>
+          </Button>
+          <Button Classes="quiet side" Classes.here="{Binding OnSettings}" Command="{Binding OpenSettings}" AutomationProperties.Name="Settings">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Path Data="M0.5,3.5 H6 M10,3.5 H12.5 M6,3.5 A2,2 0 1 0 10,3.5 A2,2 0 1 0 6,3.5 M0.5,9.5 H3 M7,9.5 H12.5 M3,9.5 A2,2 0 1 0 7,9.5 A2,2 0 1 0 3,9.5" />
+              <TextBlock Text="Settings" />
+              <Border Classes="badge new" IsVisible="{Binding Preferences.HasNewer}"><TextBlock Text="Update" /></Border>
+            </StackPanel>
+          </Button>
+        </StackPanel>
+        <ListBox Classes="nav" Classes.away="{Binding OnSettings}" ItemsSource="{Binding Places}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Copies of the game" Name="PlaceList">
           <!-- For the selected copy: a right click selects the one it is on. -->
           <ListBox.ContextMenu>
             <ContextMenu>
-              <MenuItem Header="{Binding StartText}" Command="{Binding StartGame}" IsVisible="{Binding HasGame}" IsEnabled="{Binding CanStart}" />
+              <MenuItem Header="{Binding StartText}" Command="{Binding StartGame}" IsVisible="{Binding ShowsStart}" IsEnabled="{Binding CanStart}" />
+              <MenuItem Header="Quit game" Command="{Binding QuitGame}" IsVisible="{Binding ShowsQuit}" IsEnabled="{Binding IsIdle}" />
               <Separator IsVisible="{Binding HasGame}" />
               <MenuItem Header="Open game folder" Command="{Binding OpenGameFolder}" IsVisible="{Binding HasGame}" />
               <MenuItem Header="Open mod folder" Command="{Binding OpenModFolder}" IsVisible="{Binding HasData}" />
@@ -61,7 +76,26 @@
 
       <Border Grid.Column="1" Margin="0,0,0,8" Background="{StaticResource Page}" BorderBrush="{StaticResource Line}"
               BorderThickness="1,1,0,1" CornerRadius="10,0,0,10" ClipToBounds="True">
-        <ScrollViewer Name="Scroller" HorizontalScrollBarVisibility="Disabled">
+        <Panel>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding OnSettings}">
+          <StackPanel MaxWidth="920" Margin="40,24,40,80">
+            <Button Classes="quiet" Margin="-12,0,0,20" HorizontalAlignment="Left" Command="{Binding CloseSettings}" AutomationProperties.Name="Close the settings">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Path Data="M5,0.5 L0.5,5 L5,9.5" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.5" VerticalAlignment="Center" />
+                <TextBlock Text="Back" />
+              </StackPanel>
+            </Button>
+            <TextBlock Classes="title" Text="Settings" AutomationProperties.HeadingLevel="1" />
+            <Border Classes="card" Margin="0,24,0,0" Padding="16,12,8,12" IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <Grid ColumnDefinitions="*,Auto">
+                <SelectableTextBlock Classes="bad" Text="{Binding Notice}" Foreground="{StaticResource Red}" TextWrapping="Wrap" LineHeight="21" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="quiet" Content="Close" Command="{Binding CloseNotice}" VerticalAlignment="Top" />
+              </Grid>
+            </Border>
+            <ui:SettingsView Margin="0,24,0,0" DataContext="{Binding Preferences}" />
+          </StackPanel>
+        </ScrollViewer>
+        <ScrollViewer Name="Scroller" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding !OnSettings}">
           <StackPanel MaxWidth="920" Margin="40,24,40,80">
             <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,20">
               <ListBox Classes="tabs" SelectedIndex="{Binding Tab}" IsVisible="{Binding HasTabs}" Margin="-12,0,0,0" AutomationProperties.Name="Pages">
@@ -73,9 +107,16 @@
                   <TextBlock Text="All mods" />
                 </StackPanel>
               </Button>
-              <Button Grid.Column="1" VerticalAlignment="Center" Command="{Binding StartGame}" IsVisible="{Binding HasGame}" IsEnabled="{Binding CanStart}" AutomationProperties.Name="{Binding StartText}">
+              <Button Grid.Column="1" VerticalAlignment="Center" Command="{Binding QuitGame}" IsVisible="{Binding ShowsQuit}" IsEnabled="{Binding IsIdle}" AutomationProperties.Name="Quit game">
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Path Data="M0,0 L9,5.5 L0,11 Z" Fill="{Binding $parent[Button].Foreground}" VerticalAlignment="Center" />
+                  <Border Width="9" Height="9" CornerRadius="1" Background="{Binding $parent[Button].Foreground}" VerticalAlignment="Center" />
+                  <TextBlock Text="Quit game" />
+                </StackPanel>
+              </Button>
+              <Button Grid.Column="1" VerticalAlignment="Center" Command="{Binding StartGame}" IsVisible="{Binding ShowsStart}" IsEnabled="{Binding CanStart}" AutomationProperties.Name="{Binding StartText}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Path Data="M0,0 L9,5.5 L0,11 Z" Fill="{Binding $parent[Button].Foreground}" VerticalAlignment="Center" IsVisible="{Binding !IsStarting}" />
+                  <Path Classes="spinner" Classes.on="{Binding IsStarting}" IsVisible="{Binding IsStarting}" />
                   <TextBlock Text="{Binding StartText}" />
                 </StackPanel>
               </Button>
@@ -174,6 +215,11 @@
             <TextBlock Classes="dim small" Margin="0,16,0,0" Text="{Binding DropText}" IsVisible="{Binding OnMods}" />
           </StackPanel>
         </ScrollViewer>
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" IsVisible="{Binding IsLoading}">
+          <Path Classes="spinner big" Classes.on="{Binding IsLoading}" HorizontalAlignment="Center" />
+          <TextBlock Classes="dim" Text="Looking for H3VR2…" />
+        </StackPanel>
+        </Panel>
       </Border>
     </Grid>
 
@@ -188,6 +234,18 @@
         <TextBlock Foreground="{StaticResource Strong}" Text="{Binding Toast}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" AutomationProperties.LiveSetting="Polite" />
         <Button Grid.Column="1" Classes="quiet" Content="Undo" Command="{Binding UndoLast}" IsVisible="{Binding ToastUndo}" />
       </Grid>
+    </Border>
+
+    <Border Name="WorkBox" Width="380" Background="{StaticResource Inset}" BorderBrush="{StaticResource LineStrong}" BorderThickness="1" CornerRadius="8" Padding="16,12,16,16"
+            BoxShadow="0 8 24 0 #73000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="248,0,20,24" IsVisible="{Binding IsWorking}">
+      <StackPanel>
+        <TextBlock Classes="name" Text="{Binding WorkTitle}" AutomationProperties.LiveSetting="Polite" />
+        <Grid ColumnDefinitions="*,Auto" Margin="0,2,0,10">
+          <TextBlock Classes="dim small" Text="{Binding WorkStep}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+          <TextBlock Grid.Column="1" Classes="dim small" Margin="12,0,0,0" FontFeatures="tnum" Text="{Binding WorkPercent}" />
+        </Grid>
+        <ProgressBar Value="{Binding WorkPart}" IsIndeterminate="{Binding WorkIsOpen}" AutomationProperties.Name="{Binding WorkStep}" />
+      </StackPanel>
     </Border>
 
     <Border Name="Scrim" Background="#99000000" IsVisible="{Binding Question, Converter={x:Static ObjectConverters.IsNotNull}}">

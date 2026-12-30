@@ -88,6 +88,7 @@ public sealed class ModPackage
         {
             if (to.Length + n > MaxFile) throw new ModException($"{name} is bigger than 1 GB, which is too big for a mod file.");
             to.Write(buffer, 0, n);
+            if (entry.Length > BigFile.Big) Steps.Say("Unpacking " + name, to.Length, entry.Length);
         }
         // Big mods have hundreds of MB, so no second copy if it isn't needed.
         return to.GetBuffer().Length == to.Length ? to.GetBuffer() : to.ToArray();

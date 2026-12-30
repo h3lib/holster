@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.Json;
 
 namespace Holster;
@@ -73,26 +72,25 @@ public static class Venture
         return null;
     }
 
-    static string Programs => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Venture");
+    static string ProgramFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Venture");
 
     /// <summary>The program with its window, which starts the games too.</summary>
-    public static string Program => Path.Combine(Programs, "venture.exe");
+    public static string Program => Path.Combine(ProgramFolder, "venture.exe");
 
     /// <summary>The program that has the game's network connections.</summary>
-    public static string Runtime => Path.Combine(Programs, "venture-runtime.exe");
+    public static string Runtime => Path.Combine(ProgramFolder, "venture-runtime.exe");
 
     /// <summary>Starts this copy of the game, as Venture's own shortcuts do.</summary>
     public static void Start(GameCopy game)
     {
         if (!File.Exists(Program)) throw new ModException("Venture isn’t in its usual folder, so start the game from there yourself.");
-        Launch(new ProcessStartInfo(Program) { ArgumentList = { "--launch", LaunchName(game.Folder) }, WorkingDirectory = Programs });
+        Launch(Program, ["--launch", LaunchName(game.Folder)], ProgramFolder);
     }
 
     /// <summary>Venture says nothing on the screen if it can't start a game: it ends within a second, with an error code.</summary>
-    internal static void Launch(ProcessStartInfo venture)
+    internal static void Launch(string program, IEnumerable<string> arguments, string folder, bool hidden = false)
     {
-        using var started = Process.Start(venture);
-        if (started != null && started.WaitForExit(5000) && started.ExitCode != 0)
+        if (Programs.Start(program, arguments, folder, wait: 5000, hidden) is not (null or 0))
             throw new ModException("Venture couldn’t start the game. Start it from Venture itself.");
     }
 

@@ -47,3 +47,11 @@ Name: "{autodesktop}\Holster"; Filename: "{app}\Holster.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\Holster.exe"; Description: "{cm:LaunchProgram,Holster}"; Flags: nowait postinstall skipifsilent
+; Holster updates itself with this, and wants to be opened again.
+Filename: "{app}\Holster.exe"; Flags: nowait skipifnotsilent; Check: Reopens
+
+[Code]
+function Reopens: Boolean;
+begin
+  Result := ExpandConstant('{param:reopen|no}') = 'yes';
+end;

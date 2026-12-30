@@ -24,10 +24,14 @@ public sealed class WindowTests : IDisposable
     readonly FakePc _pc = new();
     readonly HashSet<int> _open = [];
     readonly List<string> _started = [], _openRetubed = [], _browsed = [];
-    bool _firewall, _failStart;
+    readonly List<string> _setups = [];
+    bool _firewall, _failStart, _installed = true;
     readonly bool _icons = Environment.GetEnvironmentVariable("HOLSTER_SHOTS") is { Length: > 0 };
     Machine _machine => new(() => [new("100.64.0.9", "For friends in your Tailscale network"), new("192.168.1.9", "For players on your home network")],
-        _open.Contains, _ => _firewall, _ => Task.FromResult(_firewall = true), g => { if (_failStart) throw new ModException("Venture is away"); _started.Add(g.Version); });
+        _open.Contains, _ => _firewall, _ => Task.FromResult(_firewall = true), g => { if (_failStart) throw new ModException("Venture is away"); _started.Add(g.Version); },
+        () => { if (_quit == null) throw new ModException("It stays"); _quit(); });
+    Action? _quit;
+    FakeGitHub _gitHub = new();
 
     public void Dispose() => _pc.Dispose();
 
@@ -36,6 +40,7 @@ public sealed class WindowTests : IDisposable
         var model = new MainModel(new Setup(_pc.Root, d => d.Folder == _pc.Data.Folder ? _pc.HistoryFolder : d.Folder + "-history",
             Path.Combine(_pc.Top, "settings.json"), () => _pc.GameRuns, _machine)
             { RetubedSaves = Path.Combine(_pc.Top, "retubed-saves"), OpenRetubed = () => _openRetubed, Browse = _browsed.Add,
+              Updater = new Updater(new HttpClient(_gitHub), "0.4.0", _installed, Path.Combine(_pc.Top, "update"), _setups.Add),
               // The programs' own icons only in pictures, as not every PC has them.
               Program = g => !_icons ? null : g?.Platform == Platform.Retubed ? Environment.GetEnvironmentVariable("HOLSTER_RETUBED") : Venture.Program });
         var window = new MainWindow(model);
@@ -179,7 +184,10 @@ public sealed class WindowTests : IDisposable
 
             _pc.GameRuns = true;
             model.CheckGame();
-            Assert.Equal(("Running", false), (model.StartText, model.CanStart));
+            Assert.False(model.CanStart);
+            RightClick(list.ContainerFromIndex(1)!);
+            Assert.Equal("Quit game", Lines().First());
+            menu.Close();
             Shot(window, "start-running");
 
             void RightClick(Control c)
@@ -212,6 +220,141 @@ public sealed class WindowTests : IDisposable
             Click(window, Find<Button>(window, "Start game"));
             await Until(() => model.Notice == "Venture is away");
             Assert.True(model.CanStart);
+        });
+    }
+
+    [Fact]
+    public Task The_game_is_closed_only_after_a_yes()
+    {
+        _pc.GameRuns = true;
+        return Run(async (window, model) =>
+        {
+            Click(window, Find<Button>(window, "Quit game"));
+            await Until(() => model.HasQuestion);
+            Shot(window, "quit");
+            Click(window, Find<Button>(window, "Cancel"));
+            await Until(() => !model.HasQuestion);
+            Assert.True(model.GameRuns);
+
+            Click(window, Find<Button>(window, "Quit game"));
+            await Until(() => model.HasQuestion);
+            model.Question!.Accept.Execute(null);
+            await Until(() => model.Notice == "It stays");
+
+            _quit = () => _pc.GameRuns = false;
+            Click(window, Find<Button>(window, "Quit game"));
+            await Until(() => model.HasQuestion);
+            model.Question!.Accept.Execute(null);
+            await Until(() => !model.GameRuns && model.CanStart);
+            Find<Button>(window, "Start game");
+        });
+    }
+
+    [Fact]
+    public Task Settings_offer_a_newer_version_and_install_it()
+    {
+        _gitHub.Add("0.4.1", new byte[300_000]);
+        _gitHub.Gate = new SemaphoreSlim(1);
+        return Run(async (window, model) =>
+        {
+            await Until(() => model.Preferences.HasNewer);
+            Shot(window, "update-badge");
+            Click(window, Find<Button>(window, "Settings"));
+            Assert.Equal("Holster 0.4.1 is out", model.Preferences.Headline);
+            Shot(window, "settings-page");
+            var closed = false;
+            window.Closed += (_, _) => closed = true;
+            Click(window, Find<Button>(window, "Update now"));
+            await Until(() => model.IsWorking && !model.WorkIsOpen);
+            Assert.Equal(("Updating to Holster 0.4.1", "Downloading Holster 0.4.1", false), (model.WorkTitle, model.WorkStep, model.CanChange));
+            Assert.InRange(model.WorkPart, 1, 99);
+            window.UpdateLayout();
+            Shot(window, "progress");
+            _gitHub.Gate.Release(1000);
+            await Until(() => closed);
+            Assert.Equal("Holster-0.4.1-setup.exe", Path.GetFileName(Assert.Single(_setups)));
+            Assert.Equal(300_000, new FileInfo(_setups[0]).Length);
+        });
+    }
+
+    [Fact]
+    public Task A_big_mod_shows_how_far_it_is()
+    {
+        var file = _pc.Qmod(new { _QPVersion = "1.0.0", name = "Big", id = "big", version = "1.0.0", packageId = ModFolder.Package, modFiles = new[] { "libbig.so" } }, ("libbig.so", [.. FakePc.So(), .. new byte[150 << 20]]));
+        return Run(async (window, model) =>
+        {
+            var seen = new List<(string? Title, string Step, double Part)>();
+            model.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName != nameof(MainModel.WorkPercent) || !model.IsWorking) return;
+                seen.Add((model.WorkTitle, model.WorkStep, model.WorkPart));
+                if (model.WorkStep == "Copying into the game" && model.WorkPart is > 20 and < 90) Shot(window, "installing");
+            };
+            await model.Add([file]);
+            Assert.Equal("Installed Big 1.0.0", model.Toast);
+            Assert.False(model.IsWorking);
+            Assert.Contains(seen, s => s is { Title: "Installing Big 1.0.0", Step: "Copying into the game", Part: > 0 });
+            Shot(window, "installed");
+        });
+    }
+
+    [Fact]
+    public Task A_damaged_update_is_not_run()
+    {
+        _gitHub.Add("0.4.1", new byte[100], hash: new string('0', 64));
+        return Run(async (window, model) =>
+        {
+            await Until(() => model.Preferences.HasNewer);
+            model.OpenSettings.Execute(null);
+            Click(window, Find<Button>(window, "Update now"));
+            await Until(() => model.Notice != null);
+            Assert.StartsWith("The download is damaged", model.Notice);
+            Assert.Empty(_setups);
+            Assert.Empty(Directory.GetFiles(Path.Combine(_pc.Top, "update")));
+            Assert.True(model.IsIdle);
+        });
+    }
+
+    [Fact]
+    public Task The_zip_version_opens_the_page_instead()
+    {
+        _installed = false;
+        _gitHub.Add("0.4.1", []);
+        return Run(async (window, model) =>
+        {
+            await Until(() => model.Preferences.HasNewer);
+            model.OpenSettings.Execute(null);
+            Click(window, Find<Button>(window, "Open download page"));
+            Assert.Equal(["https://github.com/h3lib/holster/releases/tag/v0.4.1"], _browsed);
+        });
+    }
+
+    [Fact]
+    public Task The_check_at_the_start_can_be_switched_off()
+    {
+        var file = Path.Combine(_pc.Top, "settings.json");
+        new Settings(["C:\\games"], LooksForUpdates: false).Save(file);
+        _gitHub.Fails = true;
+        return Run(async (window, model) =>
+        {
+            Assert.Equal(0, _gitHub.Asked);
+            Click(window, Find<Button>(window, "Settings"));
+            Click(window, Find<Button>(window, "Check now"));
+            await Until(() => model.Preferences.Headline == "Couldn’t look for updates");
+            Assert.Null(model.Notice);
+            _gitHub.Fails = false;
+            _gitHub.Add("0.4.0", []);
+            _gitHub.Add("0.5.0-test", []);
+            Click(window, Find<Button>(window, "Check now"));
+            await Until(() => model.Preferences.Headline == "Holster is up to date");
+            Shot(window, "settings-new");
+            Click(window, Find<ToggleButton>(window, "Check when Holster starts"));
+            await Until(() => Settings.Load(file).LooksForUpdates);
+            Assert.Equal(["C:\\games"], Settings.Load(file).Libraries);
+
+            // The copy that was open is where it was.
+            Click(window, window.GetVisualDescendants().OfType<ListBox>().First(l => l.Name == "PlaceList").ContainerFromIndex(0)!);
+            Assert.False(model.OnSettings);
         });
     }
 
@@ -421,7 +564,7 @@ public sealed class WindowTests : IDisposable
             Assert.Contains("isn’t in", model.Notice);
             await model.PickLibrary(Path.Combine(_pc.Library, "com.rustltd.h3vr2", FakePc.Copy));
             Assert.Equal("Start the game once", model.Title);
-            Assert.Equal([_pc.Library], Settings.Load(Path.Combine(_pc.Top, "settings.json")));
+            Assert.Equal([_pc.Library], Settings.Load(Path.Combine(_pc.Top, "settings.json")).Libraries);
         });
     }
 
@@ -786,6 +929,7 @@ public sealed class WindowTests : IDisposable
             var model = new MainModel(new Setup(copy, d => Path.Combine(_pc.Top, "h"), Path.Combine(_pc.Top, "s.json"), () => false, _machine)
             {
                 RetubedSaves = Path.Combine(_pc.Top, "retubed-saves"),
+                Updater = new Updater(new HttpClient(_gitHub), "0.4.0", true, _pc.Top, _setups.Add),
                 OpenRetubed = () => Environment.GetEnvironmentVariable("HOLSTER_TRIAL_RETUBED") is { Length: > 0 } r ? [r] : [],
             });
             var window = new MainWindow(model);

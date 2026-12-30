@@ -4,10 +4,10 @@ namespace Holster.Ui;
 
 /// <summary>What multiplayer needs from this PC. Tests put something else here.</summary>
 sealed record Machine(Func<IReadOnlyList<OwnAddress>> Addresses, Func<int, bool> PortIsOpen, Func<int, bool?> FirewallAllows,
-    Func<int, Task<bool>> OpenFirewall, Action<GameCopy> Start)
+    Func<int, Task<bool>> OpenFirewall, Action<GameCopy> Start, Action Quit)
 {
     public static Machine Real { get; } = new(Hosting.Addresses, Hosting.PortIsOpen, p => Hosting.FirewallAllows(Venture.Runtime, p),
-        p => Hosting.OpenFirewall(Venture.Runtime, p), g => { if (g.Platform == Platform.Retubed) Retubed.OpenWindow(g); else Venture.Start(g); });
+        p => Hosting.OpenFirewall(Venture.Runtime, p), g => { if (g.Platform == Platform.Retubed) Retubed.OpenWindow(g); else Venture.Start(g); }, Programs.QuitGame);
 }
 
 sealed record AddressModel(string Text, string Reach)

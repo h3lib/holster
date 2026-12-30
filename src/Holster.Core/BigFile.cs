@@ -8,7 +8,37 @@ static class BigFile
     public static byte[] Hash(string path)
     {
         using var file = File.OpenRead(path);
-        return SHA256.HashData(file);
+        return Hash(file, "Checking " + Path.GetFileName(path));
+    }
+
+    /// <summary>From where the stream is to its end.</summary>
+    public static byte[] Hash(Stream file, string what)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[1 << 20];
+        for (int n; (n = file.Read(buffer)) > 0;)
+        {
+            hash.AppendData(buffer, 0, n);
+            if (file.Length > Big) Steps.Say(what, file.Position, file.Length);
+        }
+        return hash.GetHashAndReset();
+    }
+
+    /// <summary>Nobody has to wait for less.</summary>
+    public const int Big = 8 << 20;
+
+    /// <summary>Copies the next bytes. Gives how many there were.</summary>
+    public static long Copy(Stream from, Stream to, long bytes, string what)
+    {
+        var buffer = new byte[1 << 20];
+        long done = 0;
+        for (int n; done < bytes && (n = from.Read(buffer, 0, (int)Math.Min(buffer.Length, bytes - done))) > 0;)
+        {
+            to.Write(buffer, 0, n);
+            done += n;
+            if (bytes > Big) Steps.Say(what, done, bytes);
+        }
+        return done;
     }
 
     public static bool Same(string a, string b)
@@ -22,6 +52,7 @@ static class BigFile
             var n = one.ReadAtLeast(x, x.Length, throwOnEndOfStream: false);
             if (two.ReadAtLeast(y, y.Length, throwOnEndOfStream: false) != n || !x.AsSpan(0, n).SequenceEqual(y.AsSpan(0, n))) return false;
             if (n < x.Length) return true;
+            if (one.Length > Big) Steps.Say("Checking " + Path.GetFileName(b), one.Position, one.Length);
         }
     }
 

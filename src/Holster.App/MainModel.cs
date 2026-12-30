@@ -11,6 +11,7 @@ sealed record Setup(string VentureRoot, Func<DataFolder, string> History, string
     public Func<IReadOnlyList<string>> OpenRetubed { get; init; } = () => [];
     /// <summary>The program whose icon a copy of the game gets.</summary>
     public Func<GameCopy?, string?> Program { get; init; } = g => g?.Platform == Platform.Retubed ? Retubed.Program(g) : Venture.Program;
+    public Updater Updater { get; init; } = Updater.Real;
     /// <summary>Opens a page or a folder.</summary>
     public Action<string> Browse { get; init; } = url => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
 
@@ -28,12 +29,17 @@ sealed class MainModel : Observable
 
     readonly Setup _setup;
     readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(6) };
-    List<string> _libraries;
     Dictionary<string, Contents> _contents = [];
     int _load, _tab;
     ModPage? _page;
     readonly SemaphoreSlim _writes = new(1);
     string _profileName = "";
+    // What is going on, for the box with the bar. A step is noted on any thread, and shown from this one.
+    readonly DispatcherTimer _workTimer = new() { Interval = TimeSpan.FromMilliseconds(60) };
+    readonly System.Diagnostics.Stopwatch _workTime = new();
+    volatile Step? _step;
+    string? _work;
+    bool _isWorking, _onSettings;
     bool _busy, _loaded, _gameRuns, _starting, _toastUndo;
     PlaceModel? _selected;
     string _title = "", _subtitle = "";
@@ -46,7 +52,9 @@ sealed class MainModel : Observable
     public MainModel(Setup setup)
     {
         _setup = setup;
-        _libraries = Settings.Load(setup.SettingsFile);
+        Settings = Settings.Load(setup.SettingsFile);
+        Preferences = new SettingsPage(setup, this);
+        _workTimer.Tick += (_, _) => ShowWork();
         _toastTimer.Tick += (_, _) => Toast = null;
         CloseNotice = new Command(() => Notice = null);
         UndoLast = new Command(() => _ = Undo());
@@ -55,11 +63,14 @@ sealed class MainModel : Observable
         AddLoader = new Command(PutLoaderIn);
         RemoveLoader = new Command(TakeLoaderOut);
         StartGame = new Command(StartSelected);
+        QuitGame = new Command(QuitRunning);
+        OpenSettings = new Command(() => OnSettings = true);
+        CloseSettings = new Command(() => OnSettings = false);
         OpenGameFolder = new Command(() => ShowFolder(Selected?.Game?.Folder));
         OpenModFolder = new Command(() => ShowFolder(Selected?.Data?.ModData));
         OpenOwnFolder = new Command(() => ShowFolder(Selected?.Data is { } d ? _setup.History(d) : null));
         ClearKept = new Command(ClearOldCopies);
-        BackUp = new Command(() => _ = Do(() => Saves(Selected!.Data!).Make(automatic: false) == null ? "Nothing to back up since the last one" : "Save backed up", undo: false));
+        BackUp = new Command(() => _ = Do("Backing up your saves", () => Saves(Selected!.Data!).Make(automatic: false) == null ? "Nothing to back up since the last one" : "Save backed up", undo: false));
     }
 
     public ObservableCollection<PlaceModel> Places { get; } = [];
@@ -74,6 +85,9 @@ sealed class MainModel : Observable
     public Command AddLoader { get; }
     public Command RemoveLoader { get; }
     public Command StartGame { get; }
+    public Command QuitGame { get; }
+    public Command OpenSettings { get; }
+    public Command CloseSettings { get; }
     public Command OpenGameFolder { get; }
     public Command OpenModFolder { get; }
     public Command OpenOwnFolder { get; }
@@ -129,6 +143,64 @@ sealed class MainModel : Observable
     public string ProfileName { get => _profileName; set => Set(ref _profileName, value ?? ""); }
 
     bool Busy { get => _busy; set { _busy = value; RaiseCan(); } }
+    public bool IsIdle => !Busy;
+
+    public Settings Settings { get; private set; }
+    /// <summary>The settings page, on top of everything else.</summary>
+    public SettingsPage Preferences { get; }
+    /// <summary>Set by the window.</summary>
+    public Action? CloseWindow { get; set; }
+
+    public bool OnSettings
+    {
+        get => _onSettings;
+        set
+        {
+            if (value) Page?.Settle();
+            Set(ref _onSettings, value);
+        }
+    }
+
+    public void Change(Func<Settings, Settings> change)
+    {
+        Settings = change(Settings);
+        try { Settings.Save(_setup.SettingsFile); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Notice = e.Message; }
+    }
+
+    /// <summary>Until the copies of the game are found.</summary>
+    public bool IsLoading => !_loaded;
+    /// <summary>For whatever takes longer than a moment.</summary>
+    public bool IsWorking { get => _isWorking; private set => Set(ref _isWorking, value); }
+    public string? WorkTitle => _work;
+    public string WorkStep => _step?.What ?? "One moment…";
+    public double WorkPart => (_step?.Part ?? 0) * 100;
+    public bool WorkIsOpen => _step?.Part == null;
+    public string WorkPercent => _step?.Part is { } p ? $"{(int)(p * 100)}%" : "";
+
+    /// <summary>Everything that runs from here on tells its steps to the box. Call it again for the next part.</summary>
+    void BeginWork(string what)
+    {
+        if (!Busy) _workTime.Restart();
+        (_work, _step) = (what, null);
+        Steps.Listener = s => _step = s;
+        Busy = true;
+        _workTimer.Start();
+    }
+
+    void EndWork()
+    {
+        _workTimer.Stop();
+        (Busy, IsWorking) = (false, false);
+    }
+
+    void ShowWork()
+    {
+        // What is done at once would only flicker.
+        IsWorking = _loaded && Question == null && _workTime.ElapsedMilliseconds > 250;
+        if (IsWorking) Toast = null;
+        foreach (var name in new[] { nameof(WorkTitle), nameof(WorkStep), nameof(WorkPart), nameof(WorkIsOpen), nameof(WorkPercent) }) Raise(name);
+    }
 
     public bool NothingFound => _loaded && Places.Count == 0;
     public bool HasMods => OnMods && Mods.Count > 0;
@@ -156,7 +228,7 @@ sealed class MainModel : Observable
     bool OnRetubed => Selected?.Game?.Platform == Platform.Retubed;
     bool WantsLibrary => OnRetubed && HasData && !Mods.Any(m => m.Id == "h3lib");
     public string DropText => OnRetubed ? "You can also drop .qmod files and H3Lib’s .zip anywhere in this window." : "You can also drop .qmod files anywhere in this window.";
-    public string LogsText => $"Puts the logs of the game, {(OnRetubed ? "BepInEx" : "the loader and Venture")} and your mod list into one zip. Names, addresses and accounts are taken out where Holster knows them, but look through it before you share it. Holster sends nothing itself.";
+    public string LogsText => $"Puts the logs of the game, {(OnRetubed ? "BepInEx" : "the loader and Venture")} and your mod list into one zip. Names, addresses and accounts are taken out where Holster knows them, but look through it before you share it. Holster doesn’t send it anywhere.";
     /// <summary>The first thing to do on this copy, so its button is the light one.</summary>
     public bool WantsLoader => Page == null && (!HasData || Tab == 0) && (WantsLibrary || LacksLoader);
     public bool AddIsFirst => !WantsLoader;
@@ -166,7 +238,10 @@ sealed class MainModel : Observable
     public bool CanChangeLoader => Selected?.Game != null && !GameRuns && !Busy;
     public bool HasGame => Selected?.Game != null;
     public bool CanStart => CanChangeLoader && !_starting;
-    public string StartText => GameRuns ? "Running" : _starting ? "Starting…" : OnRetubed ? "Open RETUBED" : "Start game";
+    public bool ShowsStart => HasGame && !GameRuns;
+    public bool ShowsQuit => Selected != null && GameRuns;
+    public bool IsStarting => _starting && !GameRuns;
+    public string StartText => _starting ? "Starting…" : OnRetubed ? "Open RETUBED" : "Start game";
     public bool CanChange => HasData && !GameRuns && !Busy;
     public bool CanUndo => Page != null ? Page.Undoes != null : CanChange && _undoes != null;
     public string UndoTip => (Page != null ? Page.Undoes : _undoes) is { } u ? $"Undo: {u}" : "There is nothing to undo";
@@ -178,6 +253,10 @@ sealed class MainModel : Observable
         Raise(nameof(CanUndo));
         Raise(nameof(CanStart));
         Raise(nameof(StartText));
+        Raise(nameof(ShowsStart));
+        Raise(nameof(ShowsQuit));
+        Raise(nameof(IsStarting));
+        Raise(nameof(IsIdle));
     }
 
     /// <summary>At the start: takes back what was cut off last time, then shows everything.</summary>
@@ -186,7 +265,7 @@ sealed class MainModel : Observable
         GameRuns = _setup.GameRuns();
         if (!GameRuns)
         {
-            await Try(() =>
+            await Try("Looking for H3VR2", () =>
             {
                 var found = Find();
                 foreach (var g in found.Games.Where(g => g.Platform == Platform.Venture)) GameFile.Recover(g.Folder);
@@ -197,10 +276,12 @@ sealed class MainModel : Observable
             await BackUpAll();
         }
         await Reload();
+        if (Settings.LooksForUpdates) await Preferences.Look();
+        _ = Task.Run(() => Updates.CleanUp(_setup.Updater.Folder));
     }
 
     /// <summary>At the start and after the game: keeps a copy of every save that is different from its last backup.</summary>
-    Task BackUpAll() => Try(() =>
+    Task BackUpAll() => Try("Backing up your saves", () =>
     {
         foreach (var d in Everywhere(Find()).Select(p => p.Data).OfType<DataFolder>()) Saves(d).Make(automatic: true);
         return null;
@@ -226,8 +307,8 @@ sealed class MainModel : Observable
             var (found, contents) = await Task.Run(() =>
             {
                 // One that is open is remembered, so that nobody has to look for its folder.
-                var opened = _setup.OpenRetubed().Except(_libraries, StringComparer.OrdinalIgnoreCase).ToList();
-                if (opened.Count > 0) Settings.Save(_setup.SettingsFile, _libraries = [.. _libraries, .. opened]);
+                var opened = _setup.OpenRetubed().Except(Settings.Libraries, StringComparer.OrdinalIgnoreCase).ToList();
+                if (opened.Count > 0) (Settings = Settings with { Libraries = [.. Settings.Libraries, .. opened] }).Save(_setup.SettingsFile);
                 var f = Find();
                 var c = new Dictionary<string, Contents>();
                 foreach (var d in Everywhere(f).Select(p => p.Data).OfType<DataFolder>())
@@ -259,6 +340,7 @@ sealed class MainModel : Observable
             Notice = e.Message;
         }
         _loaded = true;
+        Raise(nameof(IsLoading));
         if (_selected == null || !Places.Contains(_selected))
         {
             // The one that is played with mods, if there is one.
@@ -280,10 +362,10 @@ sealed class MainModel : Observable
     async Task AddAll(IReadOnlyList<string> files)
     {
         if (Selected is not { Data: { } data } place || !CanChange || files.Count == 0) return;
-        Notice = null;
+        (Notice, OnSettings) = (null, false);
         var done = new List<string>();
         var problems = new List<string>();
-        Busy = true;
+        BeginWork(files.Count == 1 ? $"Opening {Path.GetFileName(files[0])}" : $"Opening {files.Count} files");
         try
         {
             var store = Store(data);
@@ -293,10 +375,12 @@ sealed class MainModel : Observable
                 try { packages.Add(await Task.Run(() => ModPackage.Read(file))); }
                 catch (ModException e) { problems.Add(e.Message); }
             }
+            var at = 0;
             // Those that need no other mod first, so that the others find what they need.
             foreach (var p in packages.OrderBy(p => p.Manifest.Dependencies!.Count))
             {
                 var name = $"{p.Manifest.Title} {p.Manifest.Version}";
+                BeginWork($"Installing {name}{(packages.Count > 1 ? $", {++at} of {packages.Count}" : "")}");
                 try
                 {
                     var findings = await Task.Run(() => store.Check(p, place.Game is { Platform: Platform.Venture } g ? g.Version : null));
@@ -309,7 +393,7 @@ sealed class MainModel : Observable
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or ModException) { problems.Add(e.Message); }
             }
         }
-        finally { Busy = false; }
+        finally { EndWork(); }
         if (problems.Count > 0) Notice = string.Join("\n", problems);
         await Reload();
         if (done.Count > 0) Say(string.Join(", ", done), undo: done.Any(d => d.StartsWith("Installed")));
@@ -321,7 +405,7 @@ sealed class MainModel : Observable
         var store = Store(data);
         var users = on ? [] : await Users(store, mod);
         if (users.Count == 0 || await Ask($"Switch off {mod.Title}?", [Needed(users, mod)], "Switch off"))
-            await Do(() => store.SetOn(mod.Id, on) == null ? null : $"{mod.Title} is {(on ? "on" : "off")}");
+            await Do($"Switching {(on ? "on" : "off")} {mod.Title}", () => store.SetOn(mod.Id, on) == null ? null : $"{mod.Title} is {(on ? "on" : "off")}");
         else await Reload();
     }
 
@@ -331,7 +415,7 @@ sealed class MainModel : Observable
         var store = Store(data);
         var users = await Users(store, mod);
         if (users.Count > 0 && !await Ask($"Remove {mod.Title}?", [Needed(users, mod)], "Remove")) return;
-        await Do(() => store.Remove(mod.Id) == null ? null : $"Removed {mod.Title}. Its settings are kept");
+        await Do($"Removing {mod.Title}", () => store.Remove(mod.Id) == null ? null : $"Removed {mod.Title}. Its settings are kept");
     }
 
     async void StartSelected()
@@ -346,10 +430,25 @@ sealed class MainModel : Observable
             await _writes.WaitAsync();
             _writes.Release();
             await Task.Run(() => _setup.Machine.Start(game));
+            // Venture takes a while before the game itself is there.
+            for (var i = 0; i < 60 && !GameRuns && game.Platform == Platform.Venture; i++)
+            {
+                await Task.Delay(500);
+                CheckGame();
+            }
         }
         catch (Exception e) when (e is ModException or System.ComponentModel.Win32Exception) { Notice = e.Message; }
         finally { _starting = false; }
         RaiseCan();
+        CheckGame();
+    }
+
+    async void QuitRunning()
+    {
+        if (!GameRuns || Busy) return;
+        if (!await Ask("Quit H3VR2?", ["It closes at once. What the game hasn’t saved yet is lost."], "Quit game")) return;
+        Notice = null;
+        if (await Work("Closing H3VR2", _setup.Machine.Quit)) Say("H3VR2 is closed", undo: false);
         CheckGame();
     }
 
@@ -363,14 +462,14 @@ sealed class MainModel : Observable
     {
         if (Selected?.Game is not { } game || !CanChangeLoader) return;
         if (WantsLibrary) { _setup.Browse(LibraryPage); return; }
-        await Do(() => { GameFile.AddLoader(game.Folder, _setup.GameRuns); return $"The mod loader is in H3VR2 {game.Version}"; }, undo: false);
+        await Do("Adding the mod loader", () => { GameFile.AddLoader(game.Folder, _setup.GameRuns); return $"The mod loader is in H3VR2 {game.Version}"; }, undo: false);
     }
 
     async void TakeLoaderOut()
     {
         if (Selected?.Game is not { } game || !CanChangeLoader) return;
         if (!await Ask("Take out the mod loader?", [$"H3VR2 {game.Version} starts without mods then. Its file is again exactly the one Venture downloaded.", "Your mods, settings and saves stay."], "Take it out")) return;
-        await Do(() => { GameFile.RemoveLoader(game.Folder, _setup.GameRuns); return $"H3VR2 {game.Version} is the original again"; }, undo: false);
+        await Do("Taking out the mod loader", () => { GameFile.RemoveLoader(game.Folder, _setup.GameRuns); return $"H3VR2 {game.Version} is the original again"; }, undo: false);
     }
 
     async void Open(ModModel mod)
@@ -441,7 +540,7 @@ sealed class MainModel : Observable
         if (name.Length == 0) { Notice = "Give the profile a name first."; return; }
         if (Profiles.Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
             && !await Ask($"Replace {name}?", ["It will keep the mods and settings as they are now."], "Replace")) return;
-        await Do(() => { Store(data).SaveProfile(name); return $"Saved {name}"; }, undo: false);
+        await Do($"Saving {name}", () => { Store(data).SaveProfile(name); return $"Saved {name}"; }, undo: false);
         if (Notice == null) ProfileName = "";
     }
 
@@ -450,26 +549,26 @@ sealed class MainModel : Observable
         if (Selected?.Data is not { } data || !CanChange) return;
         var missing = await Task.Run(() => Store(data).MissingFrom(p));
         if (missing.Count > 0 && !await Ask($"Use {p.Name}?", [$"{string.Join(", ", missing)} {(missing.Count == 1 ? "isn’t" : "aren’t")} installed any more. The rest of the profile still works."], "Use it")) return;
-        await Do(() => Store(data).UseProfile(p.Name) == null ? null : $"Using {p.Name}");
+        await Do($"Switching to {p.Name}", () => Store(data).UseProfile(p.Name) == null ? null : $"Using {p.Name}");
     }
 
     async void DeleteProfile(Profile p)
     {
         if (Selected?.Data is not { } data || Busy || !await Ask($"Delete {p.Name}?", ["Your mods and settings stay as they are. The profile can’t be brought back."], "Delete")) return;
-        await Do(() => { Store(data).DeleteProfile(p.Name); return $"Deleted {p.Name}"; }, undo: false);
+        await Do($"Deleting {p.Name}", () => { Store(data).DeleteProfile(p.Name); return $"Deleted {p.Name}"; }, undo: false);
     }
 
     async void Restore(Backup b)
     {
         if (Selected?.Data is not { } data || !CanChange) return;
         if (!await Ask("Restore this save?", [$"Your progress, vault and preferences go back to {When.In(b.Time)}.", "What you have now is backed up first, so you can return to it."], "Restore")) return;
-        await Do(() => { Saves(data).Restore(b); return $"Your save is as it was {When.In(b.Time)}"; }, undo: false);
+        await Do("Restoring your save", () => { Saves(data).Restore(b); return $"Your save is as it was {When.In(b.Time)}"; }, undo: false);
     }
 
     async void DeleteBackup(Backup b)
     {
         if (Selected?.Data is not { } data || Busy || !await Ask("Delete this backup?", [$"The one from {When.In(b.Time)} can’t be brought back."], "Delete")) return;
-        await Do(() => { Saves(data).Delete(b); return "Backup deleted"; }, undo: false);
+        await Do("Deleting the backup", () => { Saves(data).Delete(b); return "Backup deleted"; }, undo: false);
     }
 
     async void ClearOldCopies()
@@ -477,7 +576,7 @@ sealed class MainModel : Observable
         if (Selected?.Data is not { } data || !CanChange) return;
         if (!await Ask("Clear the old copies?", ["Your mods, settings, profiles and save backups stay as they are.", "You can’t undo earlier changes or go back to earlier versions after this."], "Clear")) return;
         var before = KeptSize;
-        await Do(() =>
+        await Do("Clearing the old copies", () =>
         {
             var store = Store(data);
             store.ClearKept();
@@ -488,14 +587,14 @@ sealed class MainModel : Observable
     public async Task CollectLogs(string to)
     {
         if (Selected is not { Data: { } data } place) return;
-        await Do(() => $"Saved {LogFile.Write(to, _setup.VentureRoot, data, place.Game, Store(data).List()).Count} files to {Path.GetFileName(to)}", undo: false);
+        await Do("Collecting logs", () => $"Saved {LogFile.Write(to, _setup.VentureRoot, data, place.Game, Store(data).List()).Count} files to {Path.GetFileName(to)}", undo: false);
     }
 
     async Task Undo()
     {
         if (Page != null) { await Page.Undo(); return; }
         if (Selected?.Data is not { } data || !CanUndo) return;
-        await Do(() => $"Undone: {Store(data).Undo().What}", undo: false);
+        await Do($"Undoing: {_undoes}", () => $"Undone: {Store(data).Undo().What}", undo: false);
     }
 
     public async Task PickLibrary(string folder)
@@ -506,35 +605,39 @@ sealed class MainModel : Observable
             return;
         }
         Notice = null;
-        if (!_libraries.Contains(library, StringComparer.OrdinalIgnoreCase)) _libraries.Add(library);
-        await Try(() => { Settings.Save(_setup.SettingsFile, _libraries); return null; }, problem: true);
+        OnSettings = false;
+        if (!Settings.Libraries.Contains(library, StringComparer.OrdinalIgnoreCase)) Change(s => s with { Libraries = [.. s.Libraries, library] });
         await Reload();
     }
 
-    async Task Do(Func<string?> run, bool undo = true)
+    /// <param name="doing">What the box with the bar says meanwhile.</param>
+    async Task Do(string doing, Func<string?> run, bool undo = true)
     {
         Notice = null;
-        var said = await Try(run, problem: false);
+        var said = await Try(doing, run, problem: false);
         await Reload();
         if (said != null) Say(said, undo);
         FreeMemory();
     }
 
-    async Task<string?> Try(Func<string?> run, bool problem)
+    /// <summary>False if it failed. The notice says why then.</summary>
+    public async Task<bool> Work(string doing, Action run) => await Try(doing, () => { run(); return ""; }, problem: false) != null;
+
+    async Task<string?> Try(string doing, Func<string?> run, bool problem)
     {
-        Busy = true;
+        BeginWork(doing);
         try
         {
             var text = await Task.Run(run);
             if (problem && text != null) Notice = text;
             return text;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ModException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ModException or System.ComponentModel.Win32Exception)
         {
             Notice = e.Message;
             return null;
         }
-        finally { Busy = false; }
+        finally { EndWork(); }
     }
 
     async Task<bool> Ask(string title, IReadOnlyList<string> lines, string yes)
@@ -638,7 +741,7 @@ sealed class MainModel : Observable
     static Task<List<string>> Users(ModStore store, ModModel mod) => Task.Run(() =>
         store.NeededBy(mod.Id).Where(m => m.State != ModState.Off).Select(m => m.Manifest!.Title).ToList());
 
-    Found Find() => Retubed.AddTo(Venture.Find(_setup.VentureRoot, _libraries), _libraries, _setup.RetubedSaves);
+    Found Find() => Retubed.AddTo(Venture.Find(_setup.VentureRoot, Settings.Libraries), Settings.Libraries, _setup.RetubedSaves);
 
     ModStore Store(DataFolder d) => ModStore.Of(d, _setup.History(d), _setup.GameRuns);
 

@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
@@ -135,6 +134,7 @@ public static class GameFile
             using (var to = new FileStream(newApk, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
             {
                 write(from, to);
+                Steps.Say("Writing to the disk");
                 to.Flush(flushToDisk: true);
             }
             using (var check = ZipFile.OpenRead(newApk))
@@ -277,20 +277,14 @@ public static class GameFile
 
     static void Copy(FileStream from, FileStream to, long bytes)
     {
-        var buffer = new byte[1 << 20];
         from.Position = 0;
-        for (int n; bytes > 0; bytes -= n)
-        {
-            n = from.Read(buffer, 0, (int)Math.Min(buffer.Length, bytes));
-            if (n == 0) throw new InvalidDataException("It is shorter than it should be.");
-            to.Write(buffer, 0, n);
-        }
+        if (BigFile.Copy(from, to, bytes, "Copying the game’s file") != bytes) throw new InvalidDataException("It is shorter than it should be.");
     }
 
     static byte[] Sha(FileStream file, long bytes)
     {
         file.Position = 0;
-        var sha = SHA256.HashData(file);
+        var sha = BigFile.Hash(file, "Checking the game’s file");
         file.Position = bytes;
         return sha;
     }

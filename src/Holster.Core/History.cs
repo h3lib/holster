@@ -38,10 +38,12 @@ sealed class History(string root, string folder, Func<bool> gameIsRunning)
             files.Select(f => new ChangedFile(f.Key, Hash(f.Key), Hash(f.Value))).ToList());
         try
         {
-            for (var i = 0; i < files.Count; i++)
-                if (change.Files[i].Before != null && First(change, i) == i) Write(Old(dir, i), File.ReadAllBytes(Full(files[i].Key)));
+            var keep = Enumerable.Range(0, files.Count).Where(i => change.Files[i].Before != null && First(change, i) == i).ToList();
+            var keeping = new Bytes("Keeping the old files for undo", keep.Sum(i => new FileInfo(Full(files[i].Key)).Length));
+            foreach (var i in keep) Write(Old(dir, i), File.ReadAllBytes(Full(files[i].Key)), keeping);
             Save(dir, change);
-            foreach (var (path, content) in files) Put(path, content);
+            var copying = new Bytes("Copying into the game", files.Sum(f => f.Value?.LongLength ?? 0));
+            foreach (var (path, content) in files) Put(path, content, copying);
             change = change with { State = ChangeState.Done };
             Save(dir, change);
         }
@@ -102,6 +104,7 @@ sealed class History(string root, string folder, Func<bool> gameIsRunning)
     public void Trim(VersionFolder versions, long limit)
     {
         if (!Directory.Exists(folder)) return;
+        Steps.Say("Cleaning up old copies");
         using var _ = Lock();
         PutBackUnfinished();
         var changes = Read().ToList();
@@ -172,6 +175,7 @@ sealed class History(string root, string folder, Func<bool> gameIsRunning)
 
     void PutBack(string dir, Change change)
     {
+        Bytes back = new("Putting the old files back", Enumerable.Range(0, change.Files.Count).Select(i => new FileInfo(OldOf(dir, change, i))).Sum(f => f.Exists ? f.Length : 0));
         for (var i = 0; i < change.Files.Count; i++)
         {
             var f = change.Files[i];
@@ -182,14 +186,14 @@ sealed class History(string root, string folder, Func<bool> gameIsRunning)
             byte[]? old = null;
             if (f.Before != null)
             {
-                old = File.ReadAllBytes(File.Exists(Old(dir, i)) ? Old(dir, i) : Old(dir, First(change, i)));
+                old = File.ReadAllBytes(OldOf(dir, change, i));
                 if (Hash(old) != f.Before) throw new ModException($"The saved copy of {f.Path} is damaged.");
             }
-            Put(f.Path, old);
+            Put(f.Path, old, back);
         }
     }
 
-    void Put(string path, byte[]? content)
+    void Put(string path, byte[]? content, Bytes progress)
     {
         var full = Full(path);
         if (File.Exists(full)) File.SetAttributes(full, FileAttributes.Normal);
@@ -205,15 +209,29 @@ sealed class History(string root, string folder, Func<bool> gameIsRunning)
             return;
         }
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-        Write(full + TempEnding, content);
+        Write(full + TempEnding, content, progress);
         File.Move(full + TempEnding, full, overwrite: true);
     }
 
-    static void Write(string full, byte[] content)
+    /// <summary>How many of the bytes of one step are written.</summary>
+    sealed class Bytes(string what, long all)
     {
+        long _done;
+        public void Add(int n) { _done += n; if (all > BigFile.Big) Steps.Say(what, _done, all); }
+    }
+
+    static void Write(string full, byte[] content, Bytes? progress = null)
+    {
+        const int Piece = 32 << 20;
         using var file = new FileStream(full, FileMode.Create, FileAccess.Write, FileShare.None);
-        file.Write(content);
-        file.Flush(flushToDisk: true);
+        // Each piece goes to the disk before the next. Otherwise Windows takes all of it at once, and the wait comes after the last one.
+        for (var at = 0; at < content.Length; at += Piece)
+        {
+            var n = Math.Min(Piece, content.Length - at);
+            file.Write(content, at, n);
+            file.Flush(flushToDisk: true);
+            progress?.Add(n);
+        }
     }
 
     static void Save(string dir, Change change)
@@ -243,6 +261,8 @@ sealed class History(string root, string folder, Func<bool> gameIsRunning)
 
     /// <summary>The first file that had the same content. A mod's file is in two places, and its old copy is kept only once.</summary>
     static int First(Change change, int i) => change.Files.TakeWhile(f => f.Before != change.Files[i].Before).Count();
+
+    static string OldOf(string dir, Change change, int i) => File.Exists(Old(dir, i)) ? Old(dir, i) : Old(dir, First(change, i));
 
     static string Old(string dir, int i) => Path.Combine(dir, i + ".old");
 
