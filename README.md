@@ -28,7 +28,7 @@ and a real headset.
   addresses, whether the server is up and who is there, and has all settings of the mod. Can add the Windows Firewall rule.
 - Starts the game and quits it. For RETUBED it opens its window, where you press Play. The game stays open when you close Holster.
 - Shows what it is doing and how far it is, such as when it copies a big mod.
-- Updates itself, under Settings.
+- Updates itself, under Settings. "What's new" there shows what changed in each version.
 - Goes back to earlier versions: up to 6 builds of each mod are kept.
 - Keeps those old copies to about 2 GB for each copy of the game. The oldest go first, and the History tab can clear them.
 - Profiles keep which mods are on and all their settings.
@@ -146,6 +146,7 @@ Any `key=value` line in `<mod id>.cfg` gets a control, and a comment after it he
 | `src/Holster.App/*.axaml` | how it looks (Avalonia); the controls are in `Style.axaml` |
 | `src/Holster.Core/Programs.cs` | starts the game apart from Holster, and quits it |
 | `src/Holster.Core/Updates.cs`, `src/Holster.App/SettingsPage.cs` | finds and gets a newer Holster; the settings page |
+| `src/Holster.Core/Notes.cs` | reads the changelog from the release notes. It leaves out "Install", "Tested", "Not tried yet" and the hashes |
 | `src/Holster.Core/Steps.cs` | how long work tells the window what it is doing |
 | `src/Holster.Cli` | the command line |
 | `installer/` | the installer, and the licences of the libraries in it |

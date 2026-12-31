@@ -9,6 +9,9 @@ sealed class FakeGitHub : HttpMessageHandler
 {
     readonly Dictionary<string, (byte[] Setup, string Hash)> _releases = [];
 
+    /// <summary>What each version says is new.</summary>
+    public Dictionary<string, string> Notes { get; } = [];
+
     public int Asked { get; private set; }
     public bool Fails { get; set; }
     /// <summary>If there is one, each piece of a download waits for it.</summary>
@@ -24,7 +27,7 @@ sealed class FakeGitHub : HttpMessageHandler
         if (ask.RequestUri!.Host == "api.github.com")
             return Task.FromResult(new HttpResponseMessage { Content = new StringContent(JsonSerializer.Serialize(_releases.Select(r => new
             {
-                tag_name = "v" + r.Key, draft = false, prerelease = true,
+                tag_name = "v" + r.Key, draft = false, prerelease = true, body = Notes.GetValueOrDefault(r.Key), published_at = "2026-12-30T12:00:00Z",
                 assets = new[] { new { name = $"Holster-{r.Key}-setup.exe", digest = "sha256:" + r.Value.Hash, browser_download_url = $"https://github.com/h3lib/holster/releases/download/v{r.Key}/Holster-{r.Key}-setup.exe" } },
             }))) });
         var setup = _releases[ask.RequestUri.Segments[^2].Trim('/', 'v')].Setup;

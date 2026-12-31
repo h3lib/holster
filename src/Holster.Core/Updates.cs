@@ -5,7 +5,11 @@ namespace Holster;
 
 /// <param name="Setup">Where its installer is, or null if it has none that can be checked.</param>
 /// <param name="Sha256">What GitHub says the installer's hash is.</param>
-public sealed record Release(string Version, string Page, string? Setup = null, string? Sha256 = null);
+public sealed record Release(string Version, string Page, string? Setup = null, string? Sha256 = null)
+{
+    public string Notes { get; init; } = "";
+    public DateTimeOffset? Date { get; init; }
+}
 
 /// <summary>Newer versions of Holster, from its page on GitHub. Sends nothing but the question.</summary>
 public static class Updates
@@ -16,23 +20,30 @@ public static class Updates
     static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
     /// <summary>The newest one, or null if there is none newer than this.</summary>
-    public static async Task<Release?> Newest(HttpClient http, string current)
+    public static Release? Newest(IEnumerable<Release> all, string current) => all.FirstOrDefault(r => VersionRange.Compare(r.Version, current) > 0);
+
+    /// <summary>The last versions, the newest first.</summary>
+    public static async Task<IReadOnlyList<Release>> All(HttpClient http)
     {
         try
         {
             using var stop = new CancellationTokenSource(Patience);
             using var answer = await Get(http, List, stop.Token);
             using var json = JsonDocument.Parse(await answer.Content.ReadAsByteArrayAsync(stop.Token));
-            Release? newest = null;
+            var all = new List<Release>();
             foreach (var r in json.RootElement.EnumerateArray())
             {
                 var version = r.GetProperty("tag_name").GetString()!.TrimStart('v');
                 // All of Holster's are marked as early ones so far, so that mark says nothing. A dash in the version does.
                 if (r.GetProperty("draft").GetBoolean() || version.Contains('-')) continue;
-                if (!(VersionRange.Compare(version, newest?.Version ?? current) > 0)) continue;
-                newest = Read(r, version);
+                all.Add(Read(r, version) with
+                {
+                    Notes = r.TryGetProperty("body", out var b) ? b.GetString() ?? "" : "",
+                    Date = r.TryGetProperty("published_at", out var d) && d.TryGetDateTimeOffset(out var date) ? date : null,
+                });
             }
-            return newest;
+            all.Sort((a, b) => VersionRange.Compare(b.Version, a.Version) ?? 0);
+            return all;
         }
         catch (Exception e) when (IsTrouble(e)) { throw new ModException($"GitHub can’t be reached: {e.Message}", e); }
         catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException) { throw new ModException("GitHub’s answer can’t be read.", e); }

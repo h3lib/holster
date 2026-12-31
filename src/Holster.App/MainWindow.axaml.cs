@@ -52,6 +52,7 @@ sealed partial class MainWindow : Window
                 Dispatcher.UIThread.Post(() => CancelButton.Focus(NavigationMethod.Tab));
             if (e.PropertyName is nameof(MainModel.Page) or nameof(MainModel.Tab) or nameof(MainModel.Selected)) Scroller.Offset = default;
         };
+        _model.Preferences.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(SettingsPage.OnNews)) SettingsScroller.ScrollToHome(); };
         _gameCheck.Tick += (_, _) => _model.CheckGame();
         Opened += async (_, _) => { await _model.Start(); _started = true; _gameCheck.Start(); };
         // Something else may have changed the mods while the user was away.
@@ -64,7 +65,7 @@ sealed partial class MainWindow : Window
     {
         if (e.Key == Key.Escape && _model.Question != null) _model.Question.Cancel.Execute(null);
         else if (e is { Key: Key.Z, KeyModifiers: KeyModifiers.Control } && _model.Question == null && !_model.OnSettings) _model.UndoLast.Execute(null);
-        else if (e.Key == Key.Escape && _model.OnSettings) _model.OnSettings = false;
+        else if (e.Key == Key.Escape && _model.OnSettings) _model.CloseSettings.Execute(null);
         else if (e.Key == Key.Escape && _model.HasBack) _model.Back.Execute(null);
         else { base.OnKeyDown(e); return; }
         e.Handled = true;

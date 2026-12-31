@@ -66,7 +66,7 @@ sealed class MainModel : Observable
         QuitGame = new Command(QuitRunning);
         RemoveCopy = new Command(RemoveSelected);
         OpenSettings = new Command(() => OnSettings = true);
-        CloseSettings = new Command(() => OnSettings = false);
+        CloseSettings = new Command(() => { if (Preferences.OnNews) Preferences.OnNews = false; else OnSettings = false; });
         OpenGameFolder = new Command(() => ShowFolder(Selected?.Game?.Folder));
         OpenModFolder = new Command(() => ShowFolder(Selected?.Data?.ModData));
         OpenOwnFolder = new Command(() => ShowFolder(Selected?.Data is { } d ? _setup.History(d) : null));
@@ -159,6 +159,7 @@ sealed class MainModel : Observable
         set
         {
             if (value) Page?.Settle();
+            Preferences.OnNews = false;
             Set(ref _onSettings, value);
         }
     }

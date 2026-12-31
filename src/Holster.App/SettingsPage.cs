@@ -1,3 +1,6 @@
+using System.Globalization;
+using Avalonia;
+
 namespace Holster.Ui;
 
 /// <summary>What the update check needs. Tests put something else here.</summary>
@@ -17,21 +20,44 @@ sealed record RemovedModel(RemovedCopy Copy, Command Add)
     public string AddName => "Add back " + Copy.Name;
 }
 
+/// <summary>One version in the changelog.</summary>
+sealed record NewsModel(Release Release, string Current)
+{
+    public string Version => Release.Version;
+    public string? Date => Release.Date?.ToLocalTime().ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
+    public bool IsInstalled => Version == Current;
+    public bool IsNew => VersionRange.Compare(Version, Current) > 0;
+    public IReadOnlyList<NewsLine> Lines { get; } = Notes.Read(Release.Notes).Select(l => new NewsLine(l)).ToList();
+}
+
+sealed record NewsLine(NoteLine Line)
+{
+    public string Text => Line.Text;
+    public bool IsHeading => Line.IsHeading;
+    public bool IsPoint => Line.Level >= 0;
+    public Thickness Margin => new(Math.Max(Line.Level, 0) * 18, IsHeading ? 14 : 5, 0, 0);
+}
+
 /// <summary>Holster's own settings, its updates, and what it is.</summary>
 sealed class SettingsPage : Observable
 {
     readonly Setup _setup;
     readonly MainModel _main;
-    bool _checking, _checked;
+    bool _checking, _onNews;
     string? _problem;
     Release? _newer;
+    IReadOnlyList<Release>? _releases;
 
     public SettingsPage(Setup setup, MainModel main)
     {
         (_setup, _main) = (setup, main);
         Check = new Command(() => _ = Look());
         Update = new Command(UpdateNow);
-        News = new Command(() => setup.Browse(_newer?.Page ?? Updates.Page + "/releases"));
+        ShowNews = new Command(() =>
+        {
+            OnNews = true;
+            if (_releases == null) _ = Look();
+        });
         Project = new Command(() => setup.Browse(Updates.Page));
         Report = new Command(() => setup.Browse(Updates.Page + "/issues"));
     }
@@ -48,9 +74,25 @@ sealed class SettingsPage : Observable
 
     public Command Check { get; }
     public Command Update { get; }
-    public Command News { get; }
+    public Command ShowNews { get; }
     public Command Project { get; }
     public Command Report { get; }
+
+    /// <summary>Whether the changelog is there instead of the settings.</summary>
+    public bool OnNews
+    {
+        get => _onNews;
+        set
+        {
+            Set(ref _onNews, value);
+            Raise(nameof(Title));
+        }
+    }
+
+    public string Title => OnNews ? "What’s new" : "Settings";
+    public IReadOnlyList<NewsModel> News { get; private set; } = [];
+    public bool HasNoNews => _releases == null;
+    public bool HasProblem => _problem != null;
 
     public string Version => $"Version {_setup.Updater.Version}";
     public bool IsChecking => _checking;
@@ -63,7 +105,7 @@ sealed class SettingsPage : Observable
     public string Headline => _checking ? "Looking for a newer version…"
         : _newer != null ? $"Holster {_newer.Version} is out"
         : _problem != null ? "Couldn’t look for updates"
-        : _checked ? "Holster is up to date" : "Updates";
+        : _releases != null ? "Holster is up to date" : "Updates";
 
     public string Details => _problem ?? (_newer != null
         ? InstallsItself ? $"You have {_setup.Updater.Version}. Holster closes, updates and opens again. The game can stay open." : $"You have {_setup.Updater.Version}."
@@ -87,8 +129,9 @@ sealed class SettingsPage : Observable
         Raise("");
         try
         {
-            _newer = await Updates.Newest(_setup.Updater.Http, _setup.Updater.Version);
-            _checked = true;
+            _releases = await Updates.All(_setup.Updater.Http);
+            _newer = Updates.Newest(_releases, _setup.Updater.Version);
+            News = _releases.Select(r => new NewsModel(r, _setup.Updater.Version)).ToList();
         }
         catch (ModException e) { _problem = e.Message; }
         _checking = false;

@@ -79,15 +79,15 @@
       <Border Grid.Column="1" Margin="0,0,0,8" Background="{StaticResource Page}" BorderBrush="{StaticResource Line}"
               BorderThickness="1,1,0,1" CornerRadius="10,0,0,10" ClipToBounds="True">
         <Panel>
-        <ScrollViewer HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding OnSettings}">
+        <ScrollViewer Name="SettingsScroller" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding OnSettings}">
           <StackPanel MaxWidth="920" Margin="40,24,40,80">
-            <Button Classes="quiet" Margin="-12,0,0,20" HorizontalAlignment="Left" Command="{Binding CloseSettings}" AutomationProperties.Name="Close the settings">
+            <Button Classes="quiet" Margin="-12,0,0,20" HorizontalAlignment="Left" Command="{Binding CloseSettings}" AutomationProperties.Name="Close this page">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <Path Data="M5,0.5 L0.5,5 L5,9.5" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.5" VerticalAlignment="Center" />
                 <TextBlock Text="Back" />
               </StackPanel>
             </Button>
-            <TextBlock Classes="title" Text="Settings" AutomationProperties.HeadingLevel="1" />
+            <TextBlock Classes="title" Text="{Binding Preferences.Title}" AutomationProperties.HeadingLevel="1" />
             <Border Classes="card" Margin="0,24,0,0" Padding="16,12,8,12" IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}">
               <Grid ColumnDefinitions="*,Auto">
                 <SelectableTextBlock Classes="bad" Text="{Binding Notice}" Foreground="{StaticResource Red}" TextWrapping="Wrap" LineHeight="21" VerticalAlignment="Center" />

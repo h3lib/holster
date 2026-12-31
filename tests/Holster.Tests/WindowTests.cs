@@ -278,6 +278,47 @@ public sealed class WindowTests : IDisposable
     }
 
     [Fact]
+    public Task The_changelog_opens_in_holster()
+    {
+        new Settings([], LooksForUpdates: false).Save(Path.Combine(_pc.Top, "settings.json"));
+        _gitHub.Fails = true;
+        _gitHub.Add("0.4.0", []);
+        _gitHub.Add("0.4.1", []);
+        _gitHub.Notes["0.4.1"] = "**Fixed**\r\n\r\n- Switching a mod off said \"Copying\".\r\n  - It has its own words now.\r\n\r\n**Install**\r\n\r\n- Run it.\r\n\r\nSHA-256:\r\n\r\n- zip: `00`\r\n";
+        _gitHub.Notes["0.4.0"] = "**New**\n\n- **Quit game** closes H3VR2 from Holster. It asks first.\n- A box shows what Holster is doing and how far it is, such as when it copies a big mod into the game or gets a newer Holster.\n\n**Tested**\n\n- All of it.";
+        return Run(async (window, model) =>
+        {
+            Click(window, Find<Button>(window, "Settings"));
+            Click(window, Find<Button>(window, "What’s new"));
+            await Until(() => model.Preferences.HasProblem);
+            Assert.Equal("What’s new", model.Preferences.Title);
+            Shot(window, "changelog-problem");
+            _gitHub.Fails = false;
+            Click(window, Find<Button>(window, "Try again"));
+            await Until(() => model.Preferences.News.Count == 2);
+            window.UpdateLayout();
+            Shot(window, "changelog");
+            var (newer, current) = (model.Preferences.News[0], model.Preferences.News[1]);
+            Assert.Equal(("0.4.1", true, false, "30 December 2026"), (newer.Version, newer.IsNew, newer.IsInstalled, newer.Date));
+            Assert.Equal(("0.4.0", false, true), (current.Version, current.IsNew, current.IsInstalled));
+            Assert.Equal(["Fixed", "Switching a mod off said \"Copying\".", "It has its own words now."], newer.Lines.Select(l => l.Text));
+            Assert.Empty(_browsed);
+
+            // Back goes to the settings first, and so does Escape.
+            Click(window, Find<Button>(window, "Close this page"));
+            Assert.Equal((true, "Settings"), (model.OnSettings, model.Preferences.Title));
+            Assert.True(model.Preferences.HasNewer);
+            var asked = _gitHub.Asked;
+            Click(window, Find<Button>(window, "What’s new"));
+            Assert.Equal(asked, _gitHub.Asked);
+            window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+            Assert.True(model is { OnSettings: true, Preferences.OnNews: false });
+            Click(window, Find<Button>(window, "Close this page"));
+            Assert.False(model.OnSettings);
+        });
+    }
+
+    [Fact]
     public Task A_big_mod_shows_how_far_it_is()
     {
         var file = _pc.Qmod(new { _QPVersion = "1.0.0", name = "Big", id = "big", version = "1.0.0", packageId = ModFolder.Package, modFiles = new[] { "libbig.so" } }, ("libbig.so", [.. FakePc.So(), .. new byte[150 << 20]]));
