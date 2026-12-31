@@ -705,7 +705,7 @@ sealed class MainModel : Observable
         foreach (var f in c?.Mods.LooseFiles ?? []) LooseFiles.Add(f);
         _undoes = c?.Changes.FirstOrDefault(x => x.State == ChangeState.Done)?.What;
         (Title, Subtitle) = Selected == null && Settings.Removed.Count > 0
-            ? ("No games in Holster", "You removed them. Settings can add them back.")
+            ? ("No games in Holster", "")
             : Selected == null
             ? ("H3VR2 wasn’t found", "Holster knows of no copy in Venture or RETUBED on this PC. If you have one, pick the folder Venture installs games in, or the one of RETUBED.")
             : Page != null ? Page.Multiplayer?.Headline() ?? (Page.Title, Page.Subtitle)
